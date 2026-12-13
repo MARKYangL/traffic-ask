@@ -1,4 +1,4 @@
-// Where records, cameras and the usage counter live: DynamoDB in production, memory in tests.
+// Where records, cameras and the usage counter live: D1 in production (d1Store.ts), memory in tests.
 import type { Camera, Rec } from "./types.js";
 
 export type CameraInfo = Camera & { first: string | null; last: string | null };
