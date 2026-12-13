@@ -1,6 +1,7 @@
 # After CI passes on main: apply the Terraform, store the Gemini key, load the data, publish the page.
 # Needs the repository secrets AWS_DEPLOY_ROLE, TF_STATE_BUCKET, ALERT_EMAIL and GEMINI_API_KEY
-# (see SETUP.md), and optionally the variables GEMINI_MODEL and DAILY_MODEL_CALLS.
+# (see SETUP.md), and the variable DEPLOY=true (set last, once the rest is in place); optionally the
+# variables GEMINI_MODEL and DAILY_MODEL_CALLS.
 # Two jobs: the AWS one must not name an environment, or GitHub's OIDC subject becomes
 # "environment:github-pages" and no longer matches the deploy role's trust (ref:refs/heads/main).
 name: deploy
@@ -22,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   aws:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: vars.DEPLOY == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: read

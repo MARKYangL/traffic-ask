@@ -36,6 +36,7 @@
 | `GEMINI_API_KEY` | secret | 第 3 步创建的密钥 |
 | `ALERT_EMAIL` | secret | 接收告警和预算提醒的邮箱（只保存在 secret 里） |
 | `GEMINI_MODEL` | variable | 第 3 步记下的 Flash-Lite 模型名称（默认 `gemini-flash-lite-latest`） |
+| `DEPLOY` | variable | `true`：打开自动部署（最后再加） |
 | `DAILY_MODEL_CALLS` | variable | 第 3 步的每日上限减 120，给每周评测留出余量（默认 200） |
 
 ## 5. 第一次部署
