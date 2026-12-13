@@ -23,4 +23,5 @@ jobs:
           tw_last=$(curl -fsS "https://markyangl.github.io/traffic-watch/data/summary.json" | jq -r '[.cams[].latest.t] | max')
           echo "API: $api_last  Traffic Watch: $tw_last"
           behind=$(( $(date -d "$tw_last" +%s) - $(date -d "$api_last" +%s) ))
-          [ "$behind" -le 7200 ] || { echo "the API is $((behind / 3600)) h behind Traffic Watch"; exit 1; }
+          # both run at :17, so an hour or two behind is normal; six means several hourly copies failed
+          [ "$behind" -le 21600 ] || { echo "the API is $((behind / 3600)) h behind Traffic Watch"; exit 1; }

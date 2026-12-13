@@ -58,3 +58,20 @@ describe("D1 usage limits", () => {
     expect(await c.enter(D, "d", 60_001, 3, STALE_MS)).toBe(true);
   });
 });
+
+describe("D1 free plan: at most 50 queries per invocation", () => {
+  test("the hourly sync's 3 days of hourly records plus the cameras take a handful of queries", async () => {
+    const db = sqliteD1(), s = new D1Store(db);
+    const rs = Array.from({ length: 72 }, (_, i) => rec(new Date(Date.parse("2026-12-10T00:17:00Z") + i * 3600e3).toISOString()));
+    await s.putRecords(rs);
+    await s.putCameras([{ id: "c", name: "C", route: "I-1", direction: "West", postedMph: 65 }]);
+    expect(db.queries).toBeLessThanOrEqual(3);
+    expect(await s.records("c", "2026-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z")).toHaveLength(72);
+  });
+  test("a record missing its counts is stored with zeros rather than stopping the sync", async () => {
+    const s = new D1Store(sqliteD1());
+    const bad = { ...rec("2026-12-10T01:00:00.000Z"), vehicles: undefined, speeding: null } as unknown as Parameters<D1Store["putRecords"]>[0][number];
+    await s.putRecords([bad, rec("2026-12-10T02:00:00.000Z")]);
+    expect(await s.records("c", "2026-12-10T00:00:00.000Z", "2026-12-11T00:00:00.000Z")).toHaveLength(2);
+  });
+});

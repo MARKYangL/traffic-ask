@@ -13,6 +13,8 @@ export const MAX_QUESTION = 300;
 export const MAX_TOOL_ROUNDS = 4;
 /** Calls of one turn beyond this get an error result instead of running. */
 export const MAX_CALLS_PER_TURN = 6;
+/** Data queries per question: keeps a Worker invocation inside the free plan (10 ms of CPU, 50 D1 queries). */
+export const MAX_CALLS_PER_QUESTION = 8;
 /** The whole question must finish in this time (an in-flight slot goes stale after 60 s). */
 export const DEADLINE_MS = 25_000;
 
@@ -52,7 +54,10 @@ export async function ask(input: { question: string; lang: "en" | "zh" }, deps: 
       messages.push({ role: "model", calls: turn.calls, raw: turn.raw });
       const results: ToolResult[] = [];
       for (const [i, c] of turn.calls.entries()) {
-        results.push(i < MAX_CALLS_PER_TURN ? await runTool(c.name, c.args, store) : { ok: false, tool: c.name, args: c.args, error: `at most ${MAX_CALLS_PER_TURN} queries at once` });
+        const ran = calls.filter((x) => x.ok).length + results.filter((x) => x.ok).length;
+        if (i >= MAX_CALLS_PER_TURN) results.push({ ok: false, tool: c.name, args: c.args, error: `at most ${MAX_CALLS_PER_TURN} queries at once` });
+        else if (ran >= MAX_CALLS_PER_QUESTION) results.push({ ok: false, tool: c.name, args: c.args, error: `at most ${MAX_CALLS_PER_QUESTION} queries per question: answer from the results you have` });
+        else results.push(await runTool(c.name, c.args, store));
       }
       calls.push(...results);
       messages.push({ role: "tool", results });

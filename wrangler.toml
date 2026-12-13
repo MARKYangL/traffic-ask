@@ -23,3 +23,7 @@ ALLOW_ORIGIN = "https://markyangl.github.io"
 
 [observability]
 enabled = true
+
+# only the Worker's own log lines (route, tools, timings), not each request's URL, headers or location
+[observability.logs]
+invocation_logs = false

@@ -19,7 +19,7 @@ neither platform well, so AWS's name on the resume is not a reason to stay.
 | Full reload | ingest Lambda in resumable pieces | a GitHub Actions job that reads Traffic Watch's files and writes them with `wrangler d1 execute` (no public write endpoint) |
 | Secret | SSM parameter | Worker secret `GEMINI_API_KEY` |
 | Infrastructure | Terraform, S3 state, OIDC role, bootstrap script | `wrangler.toml` and SQL migrations in the repository; GitHub Actions deploys with a Cloudflare API token |
-| Monitoring | CloudWatch alarms + SNS, $1 budget | Workers logs (free) and a daily GitHub Actions health check that fails, and so emails the owner through GitHub's own notifications, when the API is down or the data is more than a day old. No budget: nothing can be billed |
+| Monitoring | CloudWatch alarms + SNS, $1 budget | Workers logs (free; the Worker's own lines only, not request metadata) and a daily GitHub Actions health check that fails, and so emails the owner through GitHub's own notifications, when the API is down or its data is more than 6 hours behind Traffic Watch's (both copy at :17, so 1–2 hours is normal; compared with Traffic Watch rather than the clock because Traffic Watch itself skips hours). No budget: nothing can be billed |
 
 ## Free-plan limits and how the design meets them
 

@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { createWorker } from "../src/worker.js";
 import { FakeModel } from "../src/fakeModel.js";
 import { D1Store } from "../src/d1Store.js";
-import { speedByHour } from "../src/stats.js";
 import { sqliteD1 } from "./sqliteD1.js";
 import { rec } from "./helpers.js";
 
@@ -49,12 +48,22 @@ describe("worker scheduled", () => {
   });
 });
 
-describe("CPU per request (the free plan allows 10 ms)", () => {
-  test("a 92-day hourly breakdown and its JSON take well under 5 ms", () => {
-    const recs = Array.from({ length: 92 * 24 }, (_, i) => rec(new Date(Date.parse("2026-09-01T00:17:00Z") + i * 3600e3).toISOString()));
-    for (let i = 0; i < 20; i++) JSON.stringify(speedByHour(recs)); // warm up
-    const t0 = performance.now();
-    for (let i = 0; i < 20; i++) JSON.stringify(speedByHour(recs, true));
-    expect((performance.now() - t0) / 20).toBeLessThan(5);
+describe("the worst question stays within the free plan", () => {
+  // every round asks for as much data as it can: 92-day daily summaries
+  const greedy = { name: "daily_summary", args: { cam: "c", from: "2026-09-14", to: "2026-12-14" } };
+  const script = () => new FakeModel([{ calls: Array(6).fill(greedy) }, { calls: Array(6).fill(greedy) }, { calls: Array(6).fill(greedy) }, { calls: Array(6).fill(greedy) }, { text: "done" }]);
+  test("at most 8 data queries run per question; the rest get an error result", async () => {
+    const db = await seeded();
+    const w = createWorker({ model: script, now: () => new Date("2026-12-15T20:00:00Z") });
+    const r = await w.fetch(new Request("https://x.workers.dev/ask", { method: "POST", body: JSON.stringify({ question: "q" }) }), env(db));
+    const calls = ((await r.json()) as { calls: { ok: boolean }[] }).calls;
+    expect(calls.filter((c) => c.ok)).toHaveLength(8);
+  });
+  test("and it makes fewer than 50 D1 queries", async () => {
+    const db = await seeded();
+    db.queries = 0;
+    const w = createWorker({ model: script, now: () => new Date("2026-12-15T20:00:00Z") });
+    await w.fetch(new Request("https://x.workers.dev/ask", { method: "POST", body: JSON.stringify({ question: "q" }) }), env(db));
+    expect(db.queries).toBeLessThan(40);
   });
 });

@@ -32,12 +32,16 @@ test("the daily health check compares the API with Traffic Watch", () => {
   assert.match(h, /schedule:/);
   assert.match(h, /\/cameras/);
   assert.match(h, /traffic-watch\/data\/summary\.json/);
+  // the hourly copy runs at :17 like Traffic Watch's own collection, so up to two hours behind is normal
+  assert.match(h, /-le 21600/);
 });
 test("Cloudflare configuration stays inside the free plan", () => {
   const w = read("wrangler.toml");
   assert.equal((w.match(/crons\s*=\s*\[([^\]]*)\]/)[1].match(/"/g) || []).length / 2, 1, "one cron trigger");
   assert.match(w, /binding = "DB"/);
   assert.doesNotMatch(w, /usage_model|durable_objects|\[limits\]|queues/);
+  // request metadata (URLs, headers, location) is not logged: only the handler's own lines
+  assert.match(w, /\[observability\.logs\][\s\S]*invocation_logs = false/);
   assert.ok(existsSync(new URL("../../migrations/0001_init.sql", import.meta.url)));
   assert.ok(!existsSync(new URL("../../infra", import.meta.url)), "no AWS infrastructure left");
 });

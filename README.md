@@ -32,7 +32,7 @@ GitHub Actions: deploy, full reload (wrangler d1 execute), daily health check â”
 - **Limits.**
   - A daily cap on model calls keeps the free quota safe: one question can take up to 5 calls. Gemini's own limits are told apart: its per-day quota means "come back tomorrow", its per-minute rate "try again in a minute".
   - At most 3 questions are answered at once. A slot left by a crashed invocation expires after 60 seconds.
-  - Questions are limited to 300 characters.
+  - Questions are limited to 300 characters, and a question may make at most 8 data queries. The worst question measures about 4 ms of the Worker's own CPU (the real Gemini SDK included) and fewer than 40 D1 queries, inside the free plan's 10 ms and 50.
 - **Privacy.** Questions and answers are never logged or stored here. The logs record which route and tools ran, and how long they took. Questions are sent to Gemini, whose free tier may use them to improve Google's models; the page says so.
 
 ## Evaluation
@@ -47,7 +47,7 @@ A question passes when the model called a suitable query and the answer contains
 
 **Score:** not run yet. The first run happens at launch; after that it runs weekly, and [`eval/results.json`](eval/results.json) keeps the latest.
 
-Every push also runs 141 deterministic checks:
+Every push also runs 145 deterministic checks:
 
 - the statistics, tools, limits and ask loop, with a scripted stand-in model;
 - the handler, including a test that a question never reaches the logs;

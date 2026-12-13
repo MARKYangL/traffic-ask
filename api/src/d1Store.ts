@@ -18,8 +18,21 @@ export interface D1Like {
   batch(stmts: D1Stmt[]): Promise<{ results?: unknown[] }[]>;
 }
 
-/** Statements per batch: a batch is one transaction. */
-const CHUNK = 100;
+/** Records per write statement, by size: each D1 statement may be up to 100 KB (the reload file inlines them). */
+const CHUNK_BYTES = 60_000;
+
+/** Splits rows into groups whose JSON stays under CHUNK_BYTES. */
+function chunks<T>(rows: T[]): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [], size = 2;
+  for (const r of rows) {
+    const n = JSON.stringify(r).length + 1;
+    if (cur.length && size + n > CHUNK_BYTES) { out.push(cur); cur = []; size = 2; }
+    cur.push(r); size += n;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
 
 class D1Counter implements CounterStore {
   constructor(private db: D1Like) {}
@@ -112,20 +125,24 @@ export class D1Store implements Store {
     return results.map((r) => ({ ...(JSON.parse(r.body) as Camera), first: r.first, last: r.last }));
   }
 
-  private async write(stmts: D1Stmt[]) {
-    for (let i = 0; i < stmts.length; i += CHUNK) await this.db.batch(stmts.slice(i, i + CHUNK));
-  }
-
+  /** One statement per chunk of rows (bound as one JSON array, unpacked with json_each): D1's free plan
+   *  allows 50 queries per invocation, and the hourly sync writes about 75 records. */
   async putRecords(recs: Rec[]): Promise<number> {
-    await this.write(recs.map((r) => {
-      const p = localParts(r.t), ok = r.status === "ok" ? 1 : 0;
-      return this.db.prepare("INSERT OR REPLACE INTO records (cam, t, body, day, hour, weekday, ok, trusted, p50, vehicles, speeding, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)")
-        .bind(r.cam, r.t, JSON.stringify(r), p.day, p.hour, p.weekday, ok, trusted(r) ? 1 : 0, r.speedMph?.p50 ?? null, r.vehicles, r.speeding, r.reason);
-    }));
+    const rows = recs.map((r) => {
+      const p = localParts(r.t);
+      return { cam: r.cam, t: r.t, body: JSON.stringify(r), day: p.day, hour: p.hour, weekday: p.weekday, ok: r.status === "ok" ? 1 : 0, trusted: trusted(r) ? 1 : 0, p50: r.speedMph?.p50 ?? null, vehicles: r.vehicles ?? 0, speeding: r.speeding ?? 0, reason: r.reason ?? null };
+    });
+    for (const c of chunks(rows)) {
+      await this.db.prepare(`INSERT OR REPLACE INTO records (cam, t, body, day, hour, weekday, ok, trusted, p50, vehicles, speeding, reason)
+SELECT j.value ->> 'cam', j.value ->> 't', j.value ->> 'body', j.value ->> 'day', j.value ->> 'hour', j.value ->> 'weekday', j.value ->> 'ok', j.value ->> 'trusted', j.value ->> 'p50', COALESCE(j.value ->> 'vehicles', 0), COALESCE(j.value ->> 'speeding', 0), j.value ->> 'reason'
+FROM json_each(?1) AS j`).bind(JSON.stringify(c)).run();
+    }
     return recs.length;
   }
 
   async putCameras(cams: Camera[]): Promise<void> {
-    await this.write(cams.map((c) => this.db.prepare("INSERT OR REPLACE INTO cameras (id, body) VALUES (?1, ?2)").bind(c.id, JSON.stringify(c))));
+    for (const c of chunks(cams.map((x) => ({ id: x.id, body: JSON.stringify(x) })))) {
+      await this.db.prepare("INSERT OR REPLACE INTO cameras (id, body) SELECT j.value ->> 'id', j.value ->> 'body' FROM json_each(?1) AS j").bind(JSON.stringify(c)).run();
+    }
   }
 }
