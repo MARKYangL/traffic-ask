@@ -1,0 +1,29 @@
+# The evaluation against the real model (free tier): by hand, and weekly. Commits eval/results.json.
+name: eval
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 14 * * 1"
+permissions:
+  contents: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run eval -w eval
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-lite-latest' }}
+      - name: commit the result
+        run: |
+          git add eval/results.json
+          git diff --cached --quiet && exit 0
+          git -c user.name=MARKYangL -c user.email=90874019+MARKYangL@users.noreply.github.com \
+            commit -m "eval: $(date -u +%Y-%m-%d)"
+          git push

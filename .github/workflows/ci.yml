@@ -1,0 +1,31 @@
+# Tests, type checks, the page's browser test and the Terraform checks, on every push and pull request.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node --test infra/test/*.test.mjs scripts/test/*.test.mjs
+      - run: shellcheck scripts/bootstrap.sh
+      - run: node api/build.mjs
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra fmt -check -recursive
+      - run: terraform -chdir=infra init -backend=false -input=false && terraform -chdir=infra validate
+      - run: npx playwright install --with-deps chromium
+      - name: page (built against a stand-in API, answered by the test)
+        run: npm run build -w web && npm run e2e -w web
+        env:
+          VITE_API_URL: https://api.test

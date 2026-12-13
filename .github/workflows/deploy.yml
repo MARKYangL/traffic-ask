@@ -1,0 +1,70 @@
+# After CI passes on main: apply the Terraform, store the Gemini key, publish the page, load the data.
+# Needs the repository secrets AWS_DEPLOY_ROLE, TF_STATE_BUCKET, ALERT_EMAIL and GEMINI_API_KEY
+# (see SETUP.md), and optionally the variables GEMINI_MODEL and DAILY_MODEL_CALLS.
+name: deploy
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: Reload every day of Traffic Watch data
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write # OIDC: no stored AWS keys
+  pages: write
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    env:
+      AWS_REGION: us-west-2
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_VAR_gemini_model: ${{ vars.GEMINI_MODEL || 'gemini-flash-lite-latest' }}
+      TF_VAR_daily_model_calls: ${{ vars.DAILY_MODEL_CALLS || '200' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node api/build.mjs
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }}
+          aws-region: us-west-2
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - run: terraform -chdir=infra init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+      - run: terraform -chdir=infra apply -input=false -auto-approve
+      - name: store the Gemini key
+        env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: aws ssm put-parameter --name /traffic-ask/gemini-key --type SecureString --overwrite --value "$KEY" > /dev/null
+      - name: build the page against the live API
+        run: |
+          VITE_API_URL="$(terraform -chdir=infra output -raw api_url)" npm run build -w web
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/dist
+      - id: pages
+        uses: actions/deploy-pages@v4
+      - name: load the data
+        run: |
+          aws lambda invoke --function-name traffic-ask-ingest --cli-binary-format raw-in-base64-out \
+            --payload '{"backfill": ${{ inputs.backfill == true }}}' out.json > /dev/null
+          cat out.json
