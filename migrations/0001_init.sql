@@ -1,9 +1,20 @@
 -- Traffic Ask, D1 (SQLite). Records and cameras are copies of Traffic Watch's published data;
 -- usage and inflight hold the daily cap on model calls and the questions being answered.
+-- day, hour and weekday (0 = Monday) are Pacific time, worked out when the record is written, and
+-- the statistics are computed in SQL: the Worker itself has only 10 ms of CPU per request.
 CREATE TABLE IF NOT EXISTS records (
   cam TEXT NOT NULL,
   t TEXT NOT NULL, -- ISO time, UTC
   body TEXT NOT NULL, -- the record as JSON
+  day TEXT NOT NULL,
+  hour INTEGER NOT NULL,
+  weekday INTEGER NOT NULL,
+  ok INTEGER NOT NULL, -- status "ok"
+  trusted INTEGER NOT NULL, -- not flagged few-vehicles or implausible
+  p50 REAL, -- the window's median speed, mph
+  vehicles INTEGER NOT NULL,
+  speeding INTEGER NOT NULL,
+  reason TEXT, -- why a window was skipped
   PRIMARY KEY (cam, t)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS cameras (

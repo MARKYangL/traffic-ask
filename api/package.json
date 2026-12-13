@@ -4,21 +4,14 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p .",
-    "build": "node build.mjs"
+    "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {
-    "@types/aws-lambda": "^8.10.165",
     "@types/node": "^26.6.12",
-    "aws-sdk-client-mock": "^4.1.0",
-    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@aws-sdk/client-dynamodb": "^3.1189.0",
-    "@aws-sdk/client-ssm": "^3.1189.0",
-    "@aws-sdk/lib-dynamodb": "^3.1189.0",
     "@google/genai": "^3.9.0"
   }
 }

@@ -2,16 +2,29 @@
 export const TZ = "America/Los_Angeles";
 
 const fmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", weekday: "short", hourCycle: "h23" });
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function parts(ms: number) {
   return Object.fromEntries(fmt.formatToParts(ms).map((p) => [p.type, p.value])) as Record<string, string>;
 }
 
+/**
+ * Pacific time offset by the US rule (since 2007): daylight time (UTC-7) from 2 a.m. on the second
+ * Sunday of March to 2 a.m. on the first Sunday of November, standard time (UTC-8) otherwise. Plain
+ * arithmetic: Intl is far too slow for the free plan's 10 ms of CPU per request. Tested against Intl.
+ */
+function pacificOffsetMs(ms: number): number {
+  const y = new Date(ms).getUTCFullYear();
+  const sunday = (month: number, nth: number) => { const first = new Date(Date.UTC(y, month, 1)).getUTCDay(); return 1 + ((7 - first) % 7) + 7 * (nth - 1); };
+  const start = Date.UTC(y, 2, sunday(2, 2), 10); // 2:00 PST = 10:00 UTC
+  const end = Date.UTC(y, 10, sunday(10, 1), 9); // 2:00 PDT = 09:00 UTC
+  return ms >= start && ms < end ? -7 * 3600e3 : -8 * 3600e3;
+}
+
 /** Local calendar parts of an instant; weekday 0 = Monday. */
 export function localParts(t: string | number): { day: string; hour: number; weekday: number } {
-  const p = parts(typeof t === "number" ? t : Date.parse(t));
-  return { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, weekday: WEEKDAYS.indexOf(p.weekday!) };
+  const ms = typeof t === "number" ? t : Date.parse(t);
+  const d = new Date(ms + pacificOffsetMs(ms));
+  return { day: d.toISOString().slice(0, 10), hour: d.getUTCHours(), weekday: (d.getUTCDay() + 6) % 7 };
 }
 
 /** Milliseconds the local wall clock is ahead of UTC at an instant (negative in Pacific time). */

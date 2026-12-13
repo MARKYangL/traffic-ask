@@ -3,7 +3,6 @@
 import type { Store } from "./store.js";
 import type { Range } from "./types.js";
 import { formatLocal, rangeToUtc } from "./time.js";
-import { comparePeriods, dailySummary, speedByHour, speedByWeekday } from "./stats.js";
 
 const MAX_DAYS = 92;
 const DATE = { type: "string", description: "Local date in Pacific time, YYYY-MM-DD" } as const;
@@ -44,10 +43,8 @@ async function cam(v: unknown, store: Store): Promise<string> {
   if (typeof v !== "string" || !ids.includes(v)) throw new ToolError(`unknown camera ${JSON.stringify(v)}; cameras: ${ids.join(", ")}`);
   return v;
 }
-async function recordsIn(store: Store, c: string, r: Range) {
-  const u = rangeToUtc(r);
-  return store.records(c, u.fromIso, u.toIso);
-}
+/** The statistics come from the store (SQL in D1), so the Worker does almost no computing. */
+const utc = (r: Range) => { const u = rangeToUtc(r); return [u.fromIso, u.toIso] as const; };
 
 /** maxDays: the longest range accepted (the public GET routes allow less than the model). */
 export async function runTool(name: string, rawArgs: unknown, store: Store, opts: { maxDays?: number } = {}): Promise<ToolResult> {
@@ -61,23 +58,22 @@ export async function runTool(name: string, rawArgs: unknown, store: Store, opts
         break;
       case "speed_by_hour": {
         const c = await cam(args.cam, store), r = range_(args);
-        data = { cam: c, ...r, weekdays: args.weekdays === true, rows: speedByHour(await recordsIn(store, c, r), args.weekdays === true) };
+        data = { cam: c, ...r, weekdays: args.weekdays === true, rows: await store.stats.byHour(c, ...utc(r), args.weekdays === true) };
         break;
       }
       case "speed_by_weekday": {
         const c = await cam(args.cam, store), r = range_(args);
-        data = { cam: c, ...r, rows: speedByWeekday(await recordsIn(store, c, r)) };
+        data = { cam: c, ...r, rows: await store.stats.byWeekday(c, ...utc(r)) };
         break;
       }
       case "daily_summary": {
         const c = await cam(args.cam, store), r = range_(args);
-        data = { cam: c, ...r, rows: dailySummary(await recordsIn(store, c, r)) };
+        data = { cam: c, ...r, rows: await store.stats.byDay(c, ...utc(r)) };
         break;
       }
       case "compare_periods": {
         const c = await cam(args.cam, store), a = range_(obj(args.a), "a."), b = range_(obj(args.b), "b.");
-        const s = comparePeriods(await recordsIn(store, c, a), await recordsIn(store, c, b));
-        data = { cam: c, a: { ...a, ...s.a }, b: { ...b, ...s.b } };
+        data = { cam: c, a: { ...a, ...(await store.stats.period(c, ...utc(a))) }, b: { ...b, ...(await store.stats.period(c, ...utc(b))) } };
         break;
       }
       case "latest": {

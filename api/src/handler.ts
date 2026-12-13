@@ -1,13 +1,8 @@
-// The public API, behind a Lambda function URL. POST /ask runs the model; the GET routes are the
+// The public API (served by the Worker, worker.ts). POST /ask runs the model; the GET routes are the
 // same queries as the model's tools, open to anyone. Logs say which route and tools ran and how
 // long it took, never what was asked or answered.
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
-import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { ask, InputError, LimitError } from "./ask.js";
-import { loadConfig, type Config } from "./config.js";
-import { DynamoStore } from "./dynamoStore.js";
-import { GeminiModel } from "./gemini.js";
+import type { Config } from "./config.js";
 import { ModelError, type Model } from "./model.js";
 import { cachingCameras, type Store } from "./store.js";
 import { runTool } from "./tools.js";
@@ -84,24 +79,3 @@ export function makeHandler(deps: Deps) {
     }
   };
 }
-
-/** The Lambda entry point: wiring from the environment, set up once per cold start. */
-let live: ReturnType<typeof makeHandler> | null = null;
-export const handler = async (event: UrlEvent): Promise<UrlResult> => {
-  if (!live) {
-    const config = loadConfig();
-    const store = new DynamoStore(config.table, DynamoDBDocumentClient.from(new DynamoDBClient({})));
-    let model: Model | null = null;
-    live = makeHandler({
-      store, config,
-      model: async () => {
-        if (!model) {
-          const p = await new SSMClient({}).send(new GetParameterCommand({ Name: config.keyParam, WithDecryption: true }));
-          model = new GeminiModel(p.Parameter?.Value ?? "", config.geminiModel);
-        }
-        return model;
-      },
-    });
-  }
-  return live(event);
-};

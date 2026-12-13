@@ -6,7 +6,7 @@ import { makeHandler } from "../src/handler.js";
 import { loadConfig } from "../src/config.js";
 import { rec } from "./helpers.js";
 
-const config = { table: "t", geminiModel: "g", keyParam: "/k", dailyCalls: 50, allowOrigin: "https://markyangl.github.io" };
+const config = { geminiModel: "g", dailyCalls: 50, allowOrigin: "https://markyangl.github.io" };
 const ev = (method: string, path: string, o: { body?: unknown; query?: Record<string, string> } = {}) => ({
   rawPath: path, queryStringParameters: o.query, body: o.body === undefined ? undefined : JSON.stringify(o.body), isBase64Encoded: false,
   requestContext: { requestId: "r1", http: { method } },
@@ -67,9 +67,9 @@ describe("handler", () => {
 });
 
 describe("config", () => {
-  test("reads the environment, with defaults", () => {
-    expect(loadConfig({ TABLE: "t", GEMINI_KEY_PARAM: "/k", DAILY_MODEL_CALLS: "120", ALLOW_ORIGIN: "https://x" })).toEqual({ table: "t", geminiModel: "gemini-flash-lite-latest", keyParam: "/k", dailyCalls: 120, allowOrigin: "https://x" });
-    expect(() => loadConfig({})).toThrow(/TABLE/);
+  test("reads the Worker's environment, with a default model", () => {
+    expect(loadConfig({ DAILY_MODEL_CALLS: "120", ALLOW_ORIGIN: "https://x" })).toEqual({ geminiModel: "gemini-flash-lite-latest", dailyCalls: 120, allowOrigin: "https://x" });
+    expect(() => loadConfig({})).toThrow(/DAILY_MODEL_CALLS/);
   });
 });
 

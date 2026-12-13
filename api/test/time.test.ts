@@ -31,3 +31,19 @@ describe("local time text", () => {
     expect(formatLocal("2026-07-01T19:05:00.000Z")).toBe("2026-07-01 12:05 PDT");
   });
 });
+
+describe("fast Pacific time", () => {
+  test("matches Intl for every hour from 2024 to 2027", async () => {
+    const { localParts } = await import("../src/time.js");
+    const ref = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", weekday: "short", hourCycle: "h23" });
+    const WD = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let bad = 0;
+    for (let t = Date.parse("2024-01-01T00:30:00Z"); t < Date.parse("2028-01-01T00:00:00Z"); t += 3600e3) {
+      const p = Object.fromEntries(ref.formatToParts(t).map((x) => [x.type, x.value]));
+      const want = { day: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, weekday: WD.indexOf(p.weekday!) };
+      const got = localParts(t);
+      if (got.day !== want.day || got.hour !== want.hour || got.weekday !== want.weekday) bad++;
+    }
+    expect(bad).toBe(0);
+  });
+});

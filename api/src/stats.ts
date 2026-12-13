@@ -45,10 +45,7 @@ export function speedByWeekday(recs: Rec[]): WeekdayRow[] {
   return by.map((rs, weekday) => ({ weekday, ...group(rs) }));
 }
 
-const speedingShare = (rs: Rec[]) => {
-  const v = rs.filter(ok).reduce((a, r) => a + r.vehicles, 0);
-  return v ? Math.round((rs.filter(ok).reduce((a, r) => a + r.speeding, 0) / v) * 1000) / 1000 : null;
-};
+const speedingShare = (rs: Rec[]) => shareOf(rs.filter(ok).reduce((a, r) => a + r.speeding, 0), rs.filter(ok).reduce((a, r) => a + r.vehicles, 0));
 
 export function dailySummary(recs: Rec[]): DayRow[] {
   const by = new Map<string, Rec[]>();
@@ -63,7 +60,13 @@ export function dailySummary(recs: Rec[]): DayRow[] {
   });
 }
 
-export function comparePeriods(a: Rec[], b: Rec[]): { a: PeriodStats; b: PeriodStats } {
-  const one = (rs: Rec[]): PeriodStats => ({ ...group(rs), speedingShare: speedingShare(rs) });
-  return { a: one(a), b: one(b) };
+export function periodStats(rs: Rec[]): PeriodStats {
+  return { ...group(rs), speedingShare: speedingShare(rs) };
 }
+
+export function comparePeriods(a: Rec[], b: Rec[]): { a: PeriodStats; b: PeriodStats } {
+  return { a: periodStats(a), b: periodStats(b) };
+}
+
+/** Vehicles over the threshold as a share of vehicles measured, to 3 decimals (shared with the SQL version). */
+export const shareOf = (speeding: number, vehicles: number) => (vehicles ? Math.round((speeding / vehicles) * 1000) / 1000 : null);

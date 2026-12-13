@@ -62,3 +62,12 @@ describe("tools give local times", () => {
     expect(r).toMatchObject({ ok: true, data: { record: { t: "2026-12-15T20:00:00.000Z", local: "2026-12-15 12:00 PST" } } });
   });
 });
+
+describe("tools use the store's statistics, not the raw records (the Worker's CPU budget)", () => {
+  test("the four statistics tools work without reading records", async () => {
+    const noRecords = { ...store, cameras: () => store.cameras(), counter: store.counter, stats: store.stats, putRecords: store.putRecords, putCameras: store.putCameras, records: async () => { throw new Error("records read"); } };
+    for (const [name, args] of [["speed_by_hour", { cam: "c", from: "2026-12-14", to: "2026-12-15" }], ["speed_by_weekday", { cam: "c", from: "2026-12-14", to: "2026-12-15" }], ["daily_summary", { cam: "c", from: "2026-12-14", to: "2026-12-15" }], ["compare_periods", { cam: "c", a: { from: "2026-12-14", to: "2026-12-14" }, b: { from: "2026-12-15", to: "2026-12-15" } }]] as const) {
+      expect((await runTool(name, args, noRecords)).ok).toBe(true);
+    }
+  });
+});
