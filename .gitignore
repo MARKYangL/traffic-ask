@@ -3,3 +3,4 @@ dist/
 .superpowers/
 *.tfstate*
 .terraform/
+infra/.build/
