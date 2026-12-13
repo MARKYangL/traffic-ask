@@ -1,0 +1,9 @@
+{
+  "name": "traffic-ask",
+  "private": true,
+  "workspaces": ["api", "web", "eval"],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}
