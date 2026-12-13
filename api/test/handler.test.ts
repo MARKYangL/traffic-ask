@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { MemoryStore } from "../src/memoryStore.js";
+import { FakeModel } from "../src/fakeModel.js";
+import { ModelError } from "../src/model.js";
+import { makeHandler } from "../src/handler.js";
+import { loadConfig } from "../src/config.js";
+import { rec } from "./helpers.js";
+
+const config = { table: "t", geminiModel: "g", keyParam: "/k", dailyCalls: 50, allowOrigin: "https://markyangl.github.io" };
+const ev = (method: string, path: string, o: { body?: unknown; query?: Record<string, string> } = {}) => ({
+  rawPath: path, queryStringParameters: o.query, body: o.body === undefined ? undefined : JSON.stringify(o.body), isBase64Encoded: false,
+  requestContext: { requestId: "r1", http: { method } },
+});
+let store: MemoryStore, logs: string[];
+beforeEach(async () => {
+  store = new MemoryStore();
+  await store.putCameras([{ id: "c", name: "C", route: "I-1", direction: "West", postedMph: 65 }]);
+  await store.putRecords([rec("2026-12-15T01:05:00.000Z"), rec("2026-12-15T01:25:00.000Z"), rec("2026-12-15T01:45:00.000Z")]);
+  logs = [];
+  for (const k of ["log", "info", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation((...a) => { logs.push(a.map(String).join(" ")); });
+});
+afterEach(() => vi.restoreAllMocks());
+const h = (model: FakeModel) => makeHandler({ store, model: async () => model, config, now: () => new Date("2026-12-15T20:00:00Z") });
+
+describe("handler", () => {
+  test("POST /ask answers, with the page's origin allowed", async () => {
+    const r = await h(new FakeModel([{ calls: [{ name: "speed_by_hour", args: { cam: "c", from: "2026-12-14", to: "2026-12-14" } }] }, { text: "60 mph" }]))(ev("POST", "/ask", { body: { question: "SECRET-PHRASE speed?", lang: "en" } }));
+    expect(r.statusCode).toBe(200);
+    expect(r.headers["access-control-allow-origin"]).toBe("https://markyangl.github.io");
+    expect(JSON.parse(r.body)).toMatchObject({ answer: "60 mph", chart: { kind: "hours" } });
+  });
+  test("questions and answers never reach the logs; the tools and status do", async () => {
+    await h(new FakeModel([{ calls: [{ name: "speed_by_hour", args: { cam: "c", from: "2026-12-14", to: "2026-12-14" } }] }, { text: "ANSWER-TEXT" }]))(ev("POST", "/ask", { body: { question: "SECRET-PHRASE speed?", lang: "en" } }));
+    const all = logs.join("\n");
+    expect(all).not.toContain("SECRET-PHRASE");
+    expect(all).not.toContain("ANSWER-TEXT");
+    const line = JSON.parse(logs.at(-1)!);
+    expect(line).toMatchObject({ route: "POST /ask", status: 200, tools: ["speed_by_hour"] });
+    expect(typeof line.ms).toBe("number");
+  });
+  test("status codes: bad input 400, quota 429, model failure 502, unknown route 404", async () => {
+    expect((await h(new FakeModel([]))(ev("POST", "/ask", { body: { question: "" } }))).statusCode).toBe(400);
+    expect((await h(new FakeModel([]))(ev("POST", "/ask", { body: "not json" }))).statusCode).toBe(400);
+    const q = makeHandler({ store, model: async () => new FakeModel([]), config: { ...config, dailyCalls: 0 }, now: () => new Date() });
+    const qr = await q(ev("POST", "/ask", { body: { question: "hi", lang: "zh" } }));
+    expect([qr.statusCode, JSON.parse(qr.body).error]).toEqual([429, "quota"]);
+    expect((await h(new FakeModel([new ModelError("boom")]))(ev("POST", "/ask", { body: { question: "hi" } }))).statusCode).toBe(502);
+    expect((await h(new FakeModel([]))(ev("GET", "/nope"))).statusCode).toBe(404);
+  });
+  test("read-only data routes are open to any origin", async () => {
+    const cams = await h(new FakeModel([]))(ev("GET", "/cameras"));
+    expect(cams.statusCode).toBe(200);
+    expect(cams.headers["access-control-allow-origin"]).toBe("*");
+    expect(JSON.parse(cams.body).cameras[0].id).toBe("c");
+    const hourly = await h(new FakeModel([]))(ev("GET", "/stats/hourly", { query: { cam: "c", from: "2026-12-14", to: "2026-12-14", weekdays: "true" } }));
+    expect(JSON.parse(hourly.body).rows[17]).toMatchObject({ windows: 3 });
+    expect((await h(new FakeModel([]))(ev("GET", "/stats/daily", { query: { cam: "c", from: "2026-12-14", to: "2026-12-14" } }))).statusCode).toBe(200);
+    expect((await h(new FakeModel([]))(ev("GET", "/latest", { query: { cam: "c" } }))).statusCode).toBe(200);
+    const bad = await h(new FakeModel([]))(ev("GET", "/stats/daily", { query: { cam: "c", from: "x", to: "y" } }));
+    expect(bad.statusCode).toBe(400);
+  });
+  test("OPTIONS answers the CORS preflight", async () => {
+    const r = await h(new FakeModel([]))(ev("OPTIONS", "/ask"));
+    expect(r.statusCode).toBe(204);
+    expect(r.headers["access-control-allow-methods"]).toContain("POST");
+  });
+});
+
+describe("config", () => {
+  test("reads the environment, with defaults", () => {
+    expect(loadConfig({ TABLE: "t", GEMINI_KEY_PARAM: "/k", DAILY_MODEL_CALLS: "120", ALLOW_ORIGIN: "https://x" })).toEqual({ table: "t", geminiModel: "gemini-flash-lite-latest", keyParam: "/k", dailyCalls: 120, allowOrigin: "https://x" });
+    expect(() => loadConfig({})).toThrow(/TABLE/);
+  });
+});
