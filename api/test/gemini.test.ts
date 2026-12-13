@@ -76,3 +76,29 @@ describe("FakeModel", () => {
     await expect(f.turn(req)).rejects.toThrow(/script/);
   });
 });
+
+describe("GeminiModel limits and rounds", () => {
+  const perMinute = new ApiError({ status: 429, message: '{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaId":"GenerateRequestsPerMinutePerProjectPerModel-FreeTier"}]},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"23s"}]}}' });
+  const perDay = new ApiError({ status: 429, message: '{"error":{"code":429,"details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}' });
+  test("a per-minute 429 is not the daily quota; a per-day one is", async () => {
+    const m1 = new GeminiModel("k", "g", fakeClient(async () => { throw perMinute; }));
+    await expect(m1.turn({ system: "s", tools: [], messages: [{ role: "user", text: "q" }] })).rejects.toMatchObject({ daily: false });
+    const m2 = new GeminiModel("k", "g", fakeClient(async () => { throw perDay; }));
+    await expect(m2.turn({ system: "s", tools: [], messages: [{ role: "user", text: "q" }] })).rejects.toMatchObject({ daily: true });
+  });
+  test("with tools not allowed, they stay declared and function calling is switched off", async () => {
+    const client = fakeClient(async () => ({ candidates: [{ content: { parts: [{ text: "a" }] } }], text: "a" }));
+    await new GeminiModel("k", "g", client).turn({ system: "s", tools: TOOL_DECLARATIONS, allowTools: false, messages: [{ role: "user", text: "q" }] });
+    const cfg = client.models.generateContent.mock.calls[0]![0].config;
+    expect(cfg.tools[0].functionDeclarations).toHaveLength(6);
+    expect(cfg.toolConfig).toEqual({ functionCallingConfig: { mode: "NONE" } });
+  });
+  test("the per-call timeout can be shortened by the caller", async () => {
+    vi.useFakeTimers();
+    const m = new GeminiModel("k", "g", fakeClient((req) => new Promise((_res, rej) => req.config.abortSignal.addEventListener("abort", () => rej(new Error("aborted"))))));
+    const p = m.turn({ system: "s", tools: [], messages: [{ role: "user", text: "q" }], timeoutMs: 3000 });
+    const check = expect(p).rejects.toMatchObject({ timeout: true });
+    await vi.advanceTimersByTimeAsync(3000);
+    await check;
+  });
+});

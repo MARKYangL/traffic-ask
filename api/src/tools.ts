@@ -2,7 +2,7 @@
 // an error result (not an exception), so the model can correct itself and try again.
 import type { Store } from "./store.js";
 import type { Range } from "./types.js";
-import { rangeToUtc } from "./time.js";
+import { formatLocal, rangeToUtc } from "./time.js";
 import { comparePeriods, dailySummary, speedByHour, speedByWeekday } from "./stats.js";
 
 const MAX_DAYS = 92;
@@ -33,10 +33,10 @@ function date(v: unknown, name: string): string {
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) throw new ToolError(`${name} is not a real date: ${v}`);
   return v;
 }
-function range(v: Record<string, unknown>, label = ""): Range {
+function range(v: Record<string, unknown>, label = "", maxDays = MAX_DAYS): Range {
   const from = date(v.from, `${label}from`), to = date(v.to, `${label}to`);
   if (from > to) throw new ToolError(`${label}from (${from}) is after ${label}to (${to})`);
-  if ((Date.parse(to) - Date.parse(from)) / 86400e3 + 1 > MAX_DAYS) throw new ToolError(`a range can cover at most ${MAX_DAYS} days`);
+  if ((Date.parse(to) - Date.parse(from)) / 86400e3 + 1 > maxDays) throw new ToolError(`a range can cover at most ${maxDays} days`);
   return { from, to };
 }
 async function cam(v: unknown, store: Store): Promise<string> {
@@ -49,31 +49,33 @@ async function recordsIn(store: Store, c: string, r: Range) {
   return store.records(c, u.fromIso, u.toIso);
 }
 
-export async function runTool(name: string, rawArgs: unknown, store: Store): Promise<ToolResult> {
+/** maxDays: the longest range accepted (the public GET routes allow less than the model). */
+export async function runTool(name: string, rawArgs: unknown, store: Store, opts: { maxDays?: number } = {}): Promise<ToolResult> {
   const args = obj(rawArgs);
+  const range_ = (v: Record<string, unknown>, label = "") => range(v, label, opts.maxDays);
   try {
     let data: object;
     switch (name) {
       case "list_cameras":
-        data = { cameras: await store.cameras() };
+        data = { cameras: (await store.cameras()).map((c) => ({ ...c, firstLocal: c.first && formatLocal(c.first), lastLocal: c.last && formatLocal(c.last) })) };
         break;
       case "speed_by_hour": {
-        const c = await cam(args.cam, store), r = range(args);
+        const c = await cam(args.cam, store), r = range_(args);
         data = { cam: c, ...r, weekdays: args.weekdays === true, rows: speedByHour(await recordsIn(store, c, r), args.weekdays === true) };
         break;
       }
       case "speed_by_weekday": {
-        const c = await cam(args.cam, store), r = range(args);
+        const c = await cam(args.cam, store), r = range_(args);
         data = { cam: c, ...r, rows: speedByWeekday(await recordsIn(store, c, r)) };
         break;
       }
       case "daily_summary": {
-        const c = await cam(args.cam, store), r = range(args);
+        const c = await cam(args.cam, store), r = range_(args);
         data = { cam: c, ...r, rows: dailySummary(await recordsIn(store, c, r)) };
         break;
       }
       case "compare_periods": {
-        const c = await cam(args.cam, store), a = range(obj(args.a), "a."), b = range(obj(args.b), "b.");
+        const c = await cam(args.cam, store), a = range_(obj(args.a), "a."), b = range_(obj(args.b), "b.");
         const s = comparePeriods(await recordsIn(store, c, a), await recordsIn(store, c, b));
         data = { cam: c, a: { ...a, ...s.a }, b: { ...b, ...s.b } };
         break;
@@ -81,7 +83,8 @@ export async function runTool(name: string, rawArgs: unknown, store: Store): Pro
       case "latest": {
         const c = await cam(args.cam, store);
         const last = (await store.cameras()).find((x) => x.id === c)!.last;
-        data = { cam: c, record: last ? (await store.records(c, last, last))[0] ?? null : null };
+        const record = last ? (await store.records(c, last, last))[0] ?? null : null;
+        data = { cam: c, note: "one collection window: the latest, not a statistic", record: record && { ...record, local: formatLocal(record.t) } };
         break;
       }
       default:

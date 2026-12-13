@@ -82,7 +82,8 @@ h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01
 .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--fill-2); border-top-color: var(--accent); animation: spin 800ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .notice { padding: 12px 16px; border-radius: 14px; background: var(--panel); margin-bottom: 16px; }
-.notice.quota, .notice.busy { color: var(--warning); }
+.notice.quota, .notice.busy, .notice.rate { color: var(--warning); }
+.notice.timeout { color: var(--critical); }
 .notice.error, .notice.input { color: var(--critical); }
 .panel { padding: 16px 20px; margin-bottom: 16px; }
 .answer { font-size: 17px; line-height: 1.5; white-space: pre-wrap; }

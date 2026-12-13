@@ -69,7 +69,8 @@ trust=$(jq -nc --arg oidc "$oidc" --arg sub "repo:${REPO}:ref:refs/heads/main" '
   Statement: [{ Effect: "Allow", Principal: { Federated: $oidc }, Action: "sts:AssumeRoleWithWebIdentity",
     Condition: { StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": $sub } } }]
 }')
-# what Terraform manages, and nothing else: names start with traffic-ask
+# what Terraform manages, and nothing else: names start with traffic-ask. IAM is limited to the three
+# service roles by name, so the deploy role can never change its own permissions.
 policy=$(jq -nc --arg a "$account" --arg r "$REGION" --arg b "$bucket" '{
   Version: "2012-10-17",
   Statement: [
@@ -83,7 +84,8 @@ policy=$(jq -nc --arg a "$account" --arg r "$REGION" --arg b "$bucket" '{
     { Effect: "Allow", Action: "scheduler:*", Resource: "arn:aws:scheduler:\($r):\($a):schedule/default/traffic-ask-*" },
     { Effect: "Allow", Action: "ssm:*", Resource: "arn:aws:ssm:\($r):\($a):parameter/traffic-ask/*" },
     { Effect: "Allow", Action: "budgets:*", Resource: "arn:aws:budgets::\($a):budget/traffic-ask*" },
-    { Effect: "Allow", Action: ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:UpdateRole", "iam:TagRole", "iam:UntagRole", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:GetRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:PassRole", "iam:ListInstanceProfilesForRole", "iam:UpdateAssumeRolePolicy"], Resource: "arn:aws:iam::\($a):role/traffic-ask-*" }
+    { Effect: "Allow", Action: ["iam:GetRole", "iam:CreateRole", "iam:DeleteRole", "iam:UpdateRole", "iam:TagRole", "iam:UntagRole", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:GetRolePolicy", "iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:PassRole", "iam:ListInstanceProfilesForRole", "iam:UpdateAssumeRolePolicy"],
+      Resource: ["arn:aws:iam::\($a):role/traffic-ask-api", "arn:aws:iam::\($a):role/traffic-ask-ingest", "arn:aws:iam::\($a):role/traffic-ask-scheduler"] }
   ]
 }')
 

@@ -158,6 +158,12 @@
    ],
    "numbers": [
     62
+   ],
+   "ranges": [
+    {
+     "from": "2026-11-10",
+     "to": "2026-11-10"
+    }
    ]
   }
  },
@@ -173,7 +179,18 @@
     "speed_by_weekday"
    ],
    "numbers": [
+    58,
     62
+   ],
+   "ranges": [
+    {
+     "from": "2026-11-23",
+     "to": "2026-11-29"
+    },
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-22"
+    }
    ]
   }
  },
@@ -189,7 +206,72 @@
     "speed_by_weekday"
    ],
    "numbers": [
+    58,
     62
+   ],
+   "ranges": [
+    {
+     "from": "2026-11-23",
+     "to": "2026-11-29"
+    },
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-22"
+    }
+   ]
+  }
+ },
+ {
+  "id": "midnight-en",
+  "lang": "en",
+  "question": "How did this week compare with last week?",
+  "now": "2026-11-30T07:30:00Z",
+  "expect": {
+   "tools": [
+    "compare_periods",
+    "daily_summary",
+    "speed_by_weekday"
+   ],
+   "numbers": [
+    58,
+    62
+   ],
+   "ranges": [
+    {
+     "from": "2026-11-23",
+     "to": "2026-11-29"
+    },
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-22"
+    }
+   ]
+  }
+ },
+ {
+  "id": "midnight-zh",
+  "lang": "zh",
+  "question": "这周和上周比，车速怎么样？",
+  "now": "2026-11-30T07:30:00Z",
+  "expect": {
+   "tools": [
+    "compare_periods",
+    "daily_summary",
+    "speed_by_weekday"
+   ],
+   "numbers": [
+    58,
+    62
+   ],
+   "ranges": [
+    {
+     "from": "2026-11-23",
+     "to": "2026-11-29"
+    },
+    {
+     "from": "2026-11-16",
+     "to": "2026-11-22"
+    }
    ]
   }
  },
@@ -203,7 +285,13 @@
     "daily_summary",
     "speed_by_hour"
    ],
-   "notEnough": true
+   "notEnough": true,
+   "ranges": [
+    {
+     "from": "2026-11-26",
+     "to": "2026-11-26"
+    }
+   ]
   }
  },
  {
@@ -216,7 +304,13 @@
     "daily_summary",
     "speed_by_hour"
    ],
-   "notEnough": true
+   "notEnough": true,
+   "ranges": [
+    {
+     "from": "2026-11-26",
+     "to": "2026-11-26"
+    }
+   ]
   }
  },
  {

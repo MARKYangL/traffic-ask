@@ -33,3 +33,15 @@ describe("score", () => {
     expect(score(item({ contains: ["I-105"] }), { answer: "Data for I-105 at Sepulveda.", calls: [] }).pass).toBe(true);
   });
 });
+
+describe("score: date ranges", () => {
+  const cmp = (a: object, b: object): ToolResult => ({ ok: true, tool: "compare_periods", args: { cam: "d7-301", a, b }, data: {} });
+  test("each expected range must be the range of some call, top level or a/b", () => {
+    const it = item({ ranges: [{ from: "2026-11-23", to: "2026-11-29" }, { from: "2026-11-16", to: "2026-11-22" }] });
+    expect(score(it, { answer: "x", calls: [cmp({ from: "2026-11-23", to: "2026-11-29" }, { from: "2026-11-16", to: "2026-11-22" })] }).pass).toBe(true);
+    const off = score(it, { answer: "x", calls: [cmp({ from: "2026-11-24", to: "2026-11-30" }, { from: "2026-11-17", to: "2026-11-23" })] });
+    expect(off.pass).toBe(false);
+    expect(off.reasons.join()).toMatch(/2026-11-23/);
+    expect(score(item({ ranges: [{ from: "2026-11-10", to: "2026-11-10" }] }), { answer: "x", calls: [{ ok: true, tool: "daily_summary", args: { cam: "c", from: "2026-11-10", to: "2026-11-10" }, data: {} }] }).pass).toBe(true);
+  });
+});

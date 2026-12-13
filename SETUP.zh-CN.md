@@ -36,13 +36,13 @@
 | `GEMINI_API_KEY` | secret | 第 3 步创建的密钥 |
 | `ALERT_EMAIL` | secret | 接收告警和预算提醒的邮箱（只保存在 secret 里） |
 | `GEMINI_MODEL` | variable | 第 3 步记下的 Flash-Lite 模型名称（默认 `gemini-flash-lite-latest`） |
-| `DAILY_MODEL_CALLS` | variable | 第 3 步的每日上限减 100（默认 200） |
+| `DAILY_MODEL_CALLS` | variable | 第 3 步的每日上限减 120，给每周评测留出余量（默认 200） |
 
 ## 5. 第一次部署
 
 1. **Actions > deploy > Run workflow**，勾选 **backfill**，加载 Traffic Watch 的全部数据。
 2. AWS 会给 `ALERT_EMAIL` 发一封 **"Subscription Confirmation"** 邮件，点里面的链接，否则收不到告警。
-3. **Actions > eval > Run workflow**，跑一次评测（约 21 道题，几分钟）。
+3. **Actions > eval > Run workflow**，跑一次评测（23 道题，几分钟）。
 
 ## 确认没有花钱
 

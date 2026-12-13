@@ -36,13 +36,13 @@ In **Settings > Secrets and variables > Actions**:
 | `GEMINI_API_KEY` | secret | from step 3 |
 | `ALERT_EMAIL` | secret | where alarms and the budget alert go (kept only as a secret) |
 | `GEMINI_MODEL` | variable | the Flash-Lite model name from step 3 (default `gemini-flash-lite-latest`) |
-| `DAILY_MODEL_CALLS` | variable | the daily limit from step 3 minus 100 (default 200) |
+| `DAILY_MODEL_CALLS` | variable | the daily limit from step 3 minus 120, which leaves room for the weekly evaluation (default 200) |
 
 ## 5. First deploy
 
 1. **Actions > deploy > Run workflow**, with **backfill** ticked, to load all Traffic Watch data.
 2. AWS sends a **"Subscription Confirmation"** email to `ALERT_EMAIL`. Click the link, or alarms cannot reach you.
-3. **Actions > eval > Run workflow** runs the evaluation once (about 21 questions, a few minutes).
+3. **Actions > eval > Run workflow** runs the evaluation once (23 questions, a few minutes).
 
 ## Checking it costs nothing
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import { MemoryStore } from "../src/memoryStore.js";
 import { FakeModel } from "../src/fakeModel.js";
-import { QuotaError } from "../src/model.js";
+import { ModelError, QuotaError } from "../src/model.js";
 import { ask, InputError, LimitError } from "../src/ask.js";
 import { systemPrompt } from "../src/prompt.js";
 import { rec } from "./helpers.js";
@@ -32,8 +32,8 @@ describe("ask", () => {
     const r = await ask({ question: "q", lang: "en" }, deps(m));
     expect(r.answer).toBe("final");
     expect(m.requests).toHaveLength(5);
-    expect(m.requests.slice(0, 4).every((q) => q.tools.length === 6)).toBe(true);
-    expect(m.requests[4]!.tools).toEqual([]);
+    expect(m.requests.slice(0, 4).every((q) => q.allowTools === true)).toBe(true);
+    expect(m.requests[4]!.allowTools).toBe(false);
   });
   test("empty and over-300-character questions are input errors", async () => {
     await expect(ask({ question: "  ", lang: "en" }, deps(new FakeModel([])))).rejects.toBeInstanceOf(InputError);
@@ -78,5 +78,58 @@ describe("system prompt", () => {
     expect(s).toMatch(/only from tool results/i);
     expect(s).toMatch(/fewer than 3/i);
     expect(s).toMatch(/Chinese/);
+  });
+});
+
+describe("ask: rounds, rate limits and the overall deadline", () => {
+  test("the final round keeps the tool declarations but does not allow calls", async () => {
+    const m = new FakeModel([{ calls: [hourCall] }, { calls: [hourCall] }, { calls: [hourCall] }, { calls: [hourCall] }, { text: "final" }]);
+    await ask({ question: "q", lang: "en" }, deps(m));
+    expect(m.requests.slice(0, 4).every((q) => q.allowTools !== false)).toBe(true);
+    expect(m.requests[4]!.allowTools).toBe(false);
+    expect(m.requests[4]!.tools).toHaveLength(6);
+  });
+  test("calls on the final round are a model error, not an internal one", async () => {
+    const m = new FakeModel([{ calls: [hourCall] }, { calls: [hourCall] }, { calls: [hourCall] }, { calls: [hourCall] }, { calls: [hourCall] }]);
+    await expect(ask({ question: "q", lang: "en" }, deps(m))).rejects.toBeInstanceOf(ModelError);
+  });
+  test("at most 6 calls of one turn run; the rest get an error result", async () => {
+    const m = new FakeModel([{ calls: Array.from({ length: 8 }, () => hourCall) }, { text: "x" }]);
+    const r = await ask({ question: "q", lang: "en" }, deps(m));
+    expect(r.calls.filter((c) => c.ok)).toHaveLength(6);
+    expect(r.calls.filter((c) => !c.ok)).toHaveLength(2);
+  });
+  test("a per-minute limit is a rate limit, not today's quota", async () => {
+    const m = new FakeModel([new QuotaError("429", false)]);
+    await expect(ask({ question: "q", lang: "en" }, deps(m))).rejects.toMatchObject({ kind: "rate" });
+    const d = new FakeModel([new QuotaError("429", true)]);
+    await expect(ask({ question: "q", lang: "en" }, deps(d))).rejects.toMatchObject({ kind: "quota" });
+  });
+  test("each call gets the time left, and a question that runs out of time is a timeout", async () => {
+    const m = new FakeModel([{ calls: [hourCall] }, { calls: [hourCall] }, { text: "x" }], 60);
+    await expect(ask({ question: "q", lang: "en" }, deps(m, { deadlineMs: 100 }))).rejects.toMatchObject({ timeout: true });
+    expect(m.requests[0]!.timeoutMs).toBeLessThanOrEqual(100);
+    expect(m.requests[1]!.timeoutMs).toBeLessThan(m.requests[0]!.timeoutMs!);
+    // the slot was released
+    for (const id of ["a", "b", "c"]) expect(await store.counter.enter("2026-12-15", id, now.getTime(), 3, 60_000)).toBe(true);
+  });
+});
+
+describe("system prompt: dates are worked out for the model", () => {
+  // Sunday 23:30 in Los Angeles is already Monday in UTC
+  const s = systemPrompt(new Date("2026-12-14T07:30:00Z"), "en", [{ id: "c", name: "I-1", route: "I-1", direction: "West", postedMph: 65, first: "2026-11-02T08:17:00.000Z", last: "2026-12-09T01:17:00.000Z" }]);
+  test.each([
+    "today: 2026-12-13 (Sunday)",
+    "yesterday: 2026-12-12",
+    "this week: 2026-12-07 to 2026-12-13",
+    "last week: 2026-11-30 to 2026-12-06",
+    "the week before last: 2026-11-23 to 2026-11-29",
+    "this month: 2026-12-01 to 2026-12-13",
+    "last month: 2026-11-01 to 2026-11-30",
+  ])("%s", (line) => expect(s).toContain(line));
+  test("camera data times are Pacific, not UTC", () => {
+    expect(s).toContain("2026-11-02 00:17 PST");
+    expect(s).toContain("2026-12-08 17:17 PST");
+    expect(s).not.toMatch(/T\d\d:\d\d:\d\d/);
   });
 });

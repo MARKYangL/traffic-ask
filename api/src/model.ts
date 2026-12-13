@@ -9,13 +9,20 @@ export type Msg =
   | { role: "model"; text: string }
   | { role: "tool"; results: ToolResult[] };
 export type Turn = { calls: Call[]; raw?: unknown } | { text: string };
-export type TurnRequest = { system: string; messages: Msg[]; tools: typeof TOOL_DECLARATIONS };
+/** allowTools false: the tools stay declared (the history refers to them) but no call may be made.
+ *  timeoutMs: how long this call may take (the question's time left, at most CALL_TIMEOUT_MS). */
+export type TurnRequest = { system: string; messages: Msg[]; tools: typeof TOOL_DECLARATIONS; allowTools?: boolean; timeoutMs?: number };
+export const CALL_TIMEOUT_MS = 20_000;
 
 export interface Model {
   turn(req: TurnRequest): Promise<Turn>;
 }
 
-/** The provider's free quota is used up (HTTP 429). */
-export class QuotaError extends Error {}
-/** Anything else the model call did wrong, including a timeout. */
-export class ModelError extends Error {}
+/** The provider's free limit was hit (HTTP 429): the daily quota, or a per-minute rate when not daily. */
+export class QuotaError extends Error {
+  constructor(message: string, readonly daily = true) { super(message); }
+}
+/** Anything else the model call did wrong; timeout: it ran out of time. */
+export class ModelError extends Error {
+  constructor(message: string, readonly timeout = false) { super(message); }
+}

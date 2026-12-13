@@ -40,3 +40,16 @@ describe("ingest", () => {
     expect(await s.records("c", "2026-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z")).toHaveLength(4);
   });
 });
+
+describe("ingest in pieces", () => {
+  test("a backfill stops when its time is up and says where to resume", async () => {
+    const s = new MemoryStore();
+    let left = 3; // time for three listed days (2026-12-09 is listed but missing)
+    const r = await ingest(s, fetchJson, { now, backfill: true, timeLeft: () => left-- > 0 ? 10_000 : 0 });
+    expect(r.days).toEqual(["2026-12-08", "2026-12-10"]);
+    expect(r.next).toBe("2026-12-12");
+    const rest = await ingest(s, fetchJson, { now, backfill: true, from: r.next! });
+    expect(rest).toMatchObject({ days: ["2026-12-12"], next: null });
+    expect(await s.records("c", "2026-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z")).toHaveLength(4);
+  });
+});

@@ -9,7 +9,7 @@ import { loadConfig, type Config } from "./config.js";
 import { DynamoStore } from "./dynamoStore.js";
 import { GeminiModel } from "./gemini.js";
 import { ModelError, type Model } from "./model.js";
-import type { Store } from "./store.js";
+import { cachingCameras, type Store } from "./store.js";
 import { runTool } from "./tools.js";
 
 export type UrlEvent = {
@@ -26,6 +26,9 @@ const json = (statusCode: number, body: unknown, origin: string): UrlResult => (
   statusCode, body: JSON.stringify(body),
   headers: { "content-type": "application/json", "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "content-type" },
 });
+/** Public reads: shorter ranges than the model may ask for, and cacheable for 5 minutes (data changes hourly). */
+const GET_MAX_DAYS = 31;
+const cached = (r: UrlResult): UrlResult => (r.statusCode === 200 ? { ...r, headers: { ...r.headers, "cache-control": "public, max-age=300" } } : r);
 
 const GETS: Record<string, { tool: string; args: (q: Record<string, string | undefined>) => object }> = {
   "/stats/hourly": { tool: "speed_by_hour", args: (q) => ({ cam: q.cam, from: q.from, to: q.to, weekdays: q.weekdays === "true" }) },
@@ -34,13 +37,14 @@ const GETS: Record<string, { tool: string; args: (q: Record<string, string | und
 };
 
 export function makeHandler(deps: Deps) {
-  const { store, config } = deps;
+  const { config } = deps;
   const now = deps.now ?? (() => new Date());
   return async (event: UrlEvent): Promise<UrlResult> => {
     const method = event.requestContext.http.method, path = event.rawPath, route = `${method} ${path}`;
     const t0 = Date.now();
     const log: Record<string, unknown> = { route };
     const done = (r: UrlResult) => { console.log(JSON.stringify({ ...log, status: r.statusCode, ms: Date.now() - t0 })); return r; };
+    const store = cachingCameras(deps.store);
     try {
       if (method === "OPTIONS") return done({ ...json(204, "", path === "/ask" ? config.allowOrigin : "*"), body: "" });
       if (method === "POST" && path === "/ask") {
@@ -60,15 +64,18 @@ export function makeHandler(deps: Deps) {
         } catch (e) {
           if (e instanceof InputError) return done(json(400, { error: "input", message: e.message }, config.allowOrigin));
           if (e instanceof LimitError) return done(json(429, { error: e.kind }, config.allowOrigin));
-          if (e instanceof ModelError) { log.modelError = true; return done(json(502, { error: "model" }, config.allowOrigin)); }
+          if (e instanceof ModelError) {
+            log.modelError = true;
+            return done(e.timeout ? json(504, { error: "timeout" }, config.allowOrigin) : json(502, { error: "model" }, config.allowOrigin));
+          }
           throw e;
         }
       }
-      if (method === "GET" && path === "/cameras") return done(json(200, { cameras: await store.cameras() }, "*"));
+      if (method === "GET" && path === "/cameras") return done(cached(json(200, { cameras: await store.cameras() }, "*")));
       const g = method === "GET" ? GETS[path] : undefined;
       if (g) {
-        const r = await runTool(g.tool, g.args(event.queryStringParameters ?? {}), store);
-        return done(r.ok ? json(200, r.data, "*") : json(400, { error: "input", message: r.error }, "*"));
+        const r = await runTool(g.tool, g.args(event.queryStringParameters ?? {}), store, { maxDays: GET_MAX_DAYS });
+        return done(r.ok ? cached(json(200, r.data, "*")) : json(400, { error: "input", message: r.error }, "*"));
       }
       return done(json(404, { error: "not found" }, "*"));
     } catch (e) {

@@ -33,3 +33,18 @@ test("the Gemini key parameter is standard tier", () => {
   const p = tf.match(/resource\s+"aws_ssm_parameter"[\s\S]*?\n}/)[0];
   assert.doesNotMatch(p, /tier\s*=\s*"Advanced"/);
 });
+
+const block = (type, name) => tf.match(new RegExp(`resource\\s+"${type}"\\s+"${name}"[\\s\\S]*?\\n}`))?.[0] ?? "";
+test("the public api function cannot write records: reads, plus its own usage counter", () => {
+  const p = block("aws_iam_role_policy", "api");
+  assert.ok(p, "api has its own role policy");
+  assert.doesNotMatch(p, /PutItem|BatchWriteItem|DeleteItem/);
+  assert.match(p, /dynamodb:UpdateItem[\s\S]*dynamodb:LeadingKeys[\s\S]*"usage"/);
+  assert.match(block("aws_lambda_function", "api"), /role\s*=\s*aws_iam_role\.api\.arn/);
+});
+test("the ingest function writes but cannot read the Gemini key", () => {
+  const p = block("aws_iam_role_policy", "ingest");
+  assert.match(p, /BatchWriteItem/);
+  assert.doesNotMatch(p, /ssm:GetParameter/);
+  assert.match(block("aws_lambda_function", "ingest"), /role\s*=\s*aws_iam_role\.ingest\.arn/);
+});

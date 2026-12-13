@@ -1,16 +1,36 @@
 import type { CameraInfo } from "./store.js";
-import { TZ } from "./time.js";
+import { addDays, formatLocal, localParts, TZ } from "./time.js";
 
 const when = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, weekday: "long", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** Date ranges people ask about, worked out here so the model does no date arithmetic. Weeks start on Monday. */
+export function namedRanges(now: Date): string[] {
+  const { day, weekday } = localParts(now.getTime());
+  const monday = addDays(day, -weekday);
+  const monthStart = `${day.slice(0, 8)}01`, lastMonthStart = `${addDays(monthStart, -1).slice(0, 8)}01`;
+  return [
+    `today: ${day} (${DAYS[weekday]})`,
+    `yesterday: ${addDays(day, -1)}`,
+    `this week: ${monday} to ${day}`,
+    `last week: ${addDays(monday, -7)} to ${addDays(monday, -1)}`,
+    `the week before last: ${addDays(monday, -14)} to ${addDays(monday, -8)}`,
+    `this month: ${monthStart} to ${day}`,
+    `last month: ${lastMonthStart} to ${addDays(monthStart, -1)}`,
+  ];
+}
 
 /** The instructions the model works under. */
 export function systemPrompt(now: Date, lang: "en" | "zh", cameras: CameraInfo[]): string {
   const p = Object.fromEntries(when.formatToParts(now).map((x) => [x.type, x.value])) as Record<string, string>;
   const today = `${p.weekday}, ${p.year}-${p.month}-${p.day}, ${p.hour}:${p.minute}`;
-  const cams = cameras.map((c) => `- ${c.id}: ${c.name} (${c.route} ${c.direction}, posted ${c.postedMph} mph; data from ${c.first ?? "none"} to ${c.last ?? "none"} UTC)`).join("\n");
+  const local = (t: string | null) => (t ? formatLocal(t) : "none");
+  const cams = cameras.map((c) => `- ${c.id}: ${c.name} (${c.route} ${c.direction}, posted ${c.postedMph} mph; data from ${local(c.first)} to ${local(c.last)})`).join("\n");
   return [
     "You answer questions about freeway traffic measured by Traffic Watch: speeds and vehicle counts from public Caltrans cameras, measured in short collection windows about once an hour (some hours are missing).",
-    `Now it is ${today} Pacific time. All days, hours and weekdays are Pacific time; resolve words like "today", "last week" or "上周" from this date. Weeks start on Monday.`,
+    `Now it is ${today} Pacific time. All days, hours and weekdays are Pacific time. Use these ranges for words like "today", "last week" or "上周" (do not work dates out yourself):\n${namedRanges(now).map((r) => `- ${r}`).join("\n")}`,
+    "Times in tool results: use the *Local fields and `local` (Pacific time) when you mention a time, never the UTC `t`, `first` or `last`.",
     `Cameras:\n${cams || "- (none yet)"}`,
     "Rules:",
     "1. Answer only from tool results. Never estimate, extrapolate or use outside knowledge about traffic. Quote numbers as the tools return them (mph, vehicles, shares).",

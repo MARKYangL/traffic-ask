@@ -59,6 +59,16 @@ try {
   await page.fill("#q", "hi"); await page.click("button[type=submit]"); await page.waitForSelector(".notice");
   check(/busy/i.test(await page.locator(".notice").textContent()), "busy message");
   await page.close();
+  for (const [lang, re] of [["en", /minute/], ["zh", /一分钟/]]) {
+    ({ page, errors } = await open(`?lang=${lang}`, () => [429, { error: "rate" }]));
+    await page.fill("#q", "hi"); await page.click("button[type=submit]"); await page.waitForSelector(".notice");
+    check(re.test(await page.locator(".notice").textContent()), `a per-minute limit says to wait a minute (${lang})`);
+    await page.close();
+  }
+  ({ page, errors } = await open("?lang=en", () => [504, { error: "timeout" }]));
+  await page.fill("#q", "hi"); await page.click("button[type=submit]"); await page.waitForSelector(".notice");
+  check(/too long/i.test(await page.locator(".notice").textContent()), "a question that took too long says so");
+  await page.close();
   ({ page, errors } = await open("?lang=en", () => [502, { error: "model" }]));
   await page.fill("#q", "hi"); await page.click("button[type=submit]"); await page.waitForSelector(".notice");
   check(/went wrong|try again/i.test(await page.locator(".notice").textContent()), "error message");

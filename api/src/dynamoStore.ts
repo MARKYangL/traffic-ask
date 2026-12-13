@@ -10,10 +10,16 @@ const strip = <T>(item: Record<string, unknown>): T => {
   return rest as T;
 };
 
+/** writesPerSecond: pace writes to the table's provisioned write units (one item under 1 KB is one unit). */
+export type DynamoStoreOptions = { writesPerSecond?: number; sleep?: (ms: number) => Promise<void> };
+const RETRIES = 8;
+
 export class DynamoStore implements Store {
   counter: CounterStore;
-  constructor(readonly table: string, readonly doc: DynamoDBDocumentClient) {
+  private sleep: (ms: number) => Promise<void>;
+  constructor(readonly table: string, readonly doc: DynamoDBDocumentClient, private opts: DynamoStoreOptions = {}) {
     this.counter = new DynamoCounter(table, doc);
+    this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
   private async query(input: Omit<ConstructorParameters<typeof QueryCommand>[0], "TableName">): Promise<Record<string, unknown>[]> {
@@ -46,10 +52,13 @@ export class DynamoStore implements Store {
     for (let i = 0; i < items.length; i += 25) {
       let req: { PutRequest: { Item: Record<string, unknown> } }[] | undefined = items.slice(i, i + 25).map((Item) => ({ PutRequest: { Item } }));
       for (let attempt = 0; req && req.length; attempt++) {
-        if (attempt > 5) throw new Error("DynamoDB kept items unprocessed");
+        if (attempt >= RETRIES) throw new Error("DynamoDB kept items unprocessed");
+        const n = req.length;
         const r = await this.doc.send(new BatchWriteCommand({ RequestItems: { [this.table]: req } }));
         req = r.UnprocessedItems?.[this.table] as typeof req;
-        if (req?.length) await new Promise((res) => setTimeout(res, 50 * 2 ** attempt));
+        const done = n - (req?.length ?? 0);
+        if (this.opts.writesPerSecond && done) await this.sleep((done * 1000) / this.opts.writesPerSecond);
+        if (req?.length) await this.sleep(Math.min(3000, 100 * 2 ** attempt));
       }
     }
   }

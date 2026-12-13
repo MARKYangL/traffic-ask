@@ -7,7 +7,7 @@ export type Item = {
   lang: "en" | "zh";
   question: string;
   now: string;
-  expect: { tools?: string[]; numbers?: number[]; contains?: string[]; refuse?: boolean; notEnough?: boolean };
+  expect: { tools?: string[]; numbers?: number[]; contains?: string[]; refuse?: boolean; notEnough?: boolean; ranges?: { from: string; to: string }[] };
 };
 export type Answer = { answer: string; calls: ToolResult[] };
 
@@ -28,5 +28,11 @@ export function score(item: Item, a: Answer): { pass: boolean; reasons: string[]
   for (const n of e.numbers ?? []) if (!hasNumber(a.answer, n)) reasons.push(`answer lacks ${n}`);
   for (const s of e.contains ?? []) if (!a.answer.includes(s)) reasons.push(`answer lacks "${s}"`);
   if (e.notEnough && !NOT_ENOUGH.test(a.answer)) reasons.push("answer does not say there is not enough data");
+  // the dates the model asked for: a call's own range, or either period of a comparison
+  const asked = a.calls.flatMap((c) => {
+    const args = c.args as Record<string, any>;
+    return [args, args.a, args.b].filter((x) => x && typeof x.from === "string").map((x) => `${x.from}..${x.to}`);
+  });
+  for (const r of e.ranges ?? []) if (!asked.includes(`${r.from}..${r.to}`)) reasons.push(`no query for ${r.from} to ${r.to} (asked: ${asked.join(", ") || "none"})`);
   return { pass: reasons.length === 0, reasons };
 }

@@ -72,3 +72,31 @@ describe("config", () => {
     expect(() => loadConfig({})).toThrow(/TABLE/);
   });
 });
+
+describe("handler: limits and timeouts", () => {
+  test("a per-minute limit is 429 rate; a question that runs out of time is 504", async () => {
+    const { QuotaError } = await import("../src/model.js");
+    const rate = await h(new FakeModel([new QuotaError("429", false)]))(ev("POST", "/ask", { body: { question: "hi" } }));
+    expect([rate.statusCode, JSON.parse(rate.body).error]).toEqual([429, "rate"]);
+    const slow = await h(new FakeModel([new ModelError("too slow", true)]))(ev("POST", "/ask", { body: { question: "hi" } }));
+    expect([slow.statusCode, JSON.parse(slow.body).error]).toEqual([504, "timeout"]);
+    expect(slow.headers["access-control-allow-origin"]).toBe("https://markyangl.github.io");
+  });
+});
+
+describe("handler: protecting 5 read units", () => {
+  test("public GET ranges are at most 31 days, and responses may be cached", async () => {
+    const long = await h(new FakeModel([]))(ev("GET", "/stats/daily", { query: { cam: "c", from: "2026-11-01", to: "2026-12-14" } }));
+    expect(long.statusCode).toBe(400);
+    expect(JSON.parse(long.body).message).toMatch(/31/);
+    const ok = await h(new FakeModel([]))(ev("GET", "/stats/daily", { query: { cam: "c", from: "2026-11-20", to: "2026-12-14" } }));
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers["cache-control"]).toBe("public, max-age=300");
+  });
+  test("the camera list is read once per request, however many tools run", async () => {
+    const spy = vi.spyOn(store, "cameras");
+    const calls = Array.from({ length: 3 }, () => ({ name: "speed_by_hour", args: { cam: "c", from: "2026-12-14", to: "2026-12-14" } }));
+    await h(new FakeModel([{ calls }, { calls: [{ name: "latest", args: { cam: "c" } }] }, { text: "x" }]))(ev("POST", "/ask", { body: { question: "q" } }));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+});

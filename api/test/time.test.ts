@@ -23,3 +23,11 @@ describe("Pacific time", () => {
     expect(rangeToUtc({ from: "2026-07-01", to: "2026-07-02" })).toEqual({ fromIso: "2026-07-01T07:00:00.000Z", toIso: "2026-07-03T06:59:59.999Z" });
   });
 });
+
+describe("local time text", () => {
+  test("names the Pacific zone, winter and summer", async () => {
+    const { formatLocal } = await import("../src/time.js");
+    expect(formatLocal("2026-12-09T01:17:00.000Z")).toBe("2026-12-08 17:17 PST");
+    expect(formatLocal("2026-07-01T19:05:00.000Z")).toBe("2026-07-01 12:05 PDT");
+  });
+});

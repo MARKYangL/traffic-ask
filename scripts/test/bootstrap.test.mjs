@@ -65,3 +65,17 @@ for (const [what, change, msg] of [
     assert.doesNotMatch(r.log, /create-bucket|create-role/);
   });
 }
+
+test("the deploy role can manage only the project's service roles, never itself", () => {
+  const r = run(clean);
+  const line = r.log.split("\n").find((l) => l.startsWith("iam put-role-policy"));
+  const policy = JSON.parse(line.slice(line.indexOf("--policy-document ") + "--policy-document ".length));
+  const iam = policy.Statement.filter((s) => [].concat(s.Action).some((a) => a.startsWith("iam:")) && s.Resource !== "*");
+  const resources = iam.flatMap((s) => [].concat(s.Resource));
+  assert.ok(resources.length > 0);
+  for (const res of resources) {
+    assert.doesNotMatch(res, /\*/, `wildcard IAM resource ${res}`);
+    assert.doesNotMatch(res, /traffic-ask-deploy/);
+  }
+  assert.deepEqual(resources.map((x) => x.split("/").pop()).sort(), ["traffic-ask-api", "traffic-ask-ingest", "traffic-ask-scheduler"]);
+});

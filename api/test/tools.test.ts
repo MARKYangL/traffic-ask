@@ -53,3 +53,12 @@ describe("tools", () => {
     if (!r.ok) expect(r.error.length).toBeGreaterThan(5);
   });
 });
+
+describe("tools give local times", () => {
+  test("list_cameras and latest add Pacific times next to UTC ones", async () => {
+    const l = await runTool("list_cameras", {}, store);
+    expect(l).toMatchObject({ ok: true, data: { cameras: [{ firstLocal: "2026-12-14 17:05 PST", lastLocal: "2026-12-15 12:00 PST" }] } });
+    const r = await runTool("latest", { cam: "c" }, store);
+    expect(r).toMatchObject({ ok: true, data: { record: { t: "2026-12-15T20:00:00.000Z", local: "2026-12-15 12:00 PST" } } });
+  });
+});

@@ -34,3 +34,13 @@ describe("DynamoStore", () => {
     expect(sizes).toEqual([25, 2, 5]);
   });
 });
+
+describe("DynamoStore write pacing", () => {
+  test("writes stay within the provisioned write units: 30 items at 5 a second wait about 6 s", async () => {
+    mock.on(BatchWriteCommand).resolves({});
+    const waits: number[] = [];
+    const rs = Array.from({ length: 30 }, (_, i) => rec(new Date(Date.parse("2026-12-10T00:00:00Z") + i * 3600e3).toISOString()));
+    await new DynamoStore("t", doc, { writesPerSecond: 5, sleep: async (ms) => { waits.push(ms); } }).putRecords(rs);
+    expect(waits.reduce((a, b) => a + b, 0)).toBe(6000);
+  });
+});

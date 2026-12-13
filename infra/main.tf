@@ -52,24 +52,47 @@ data "archive_file" "ingest" {
   output_path = "${path.module}/.build/ingest.zip"
 }
 
-resource "aws_iam_role" "lambda" {
-  name = "${local.name}-lambda"
-  assume_role_policy = jsonencode({
+locals {
+  lambda_trust = jsonencode({
     Version   = "2012-10-17"
     Statement = [{ Effect = "Allow", Principal = { Service = "lambda.amazonaws.com" }, Action = "sts:AssumeRole" }]
   })
 }
 
-resource "aws_iam_role_policy" "lambda" {
-  name = "${local.name}-lambda"
-  role = aws_iam_role.lambda.id
+# The public api reads records and updates only its own usage counter (pk "usage"); it cannot write
+# records. Only it can read the Gemini key.
+resource "aws_iam_role" "api" {
+  name               = "${local.name}-api"
+  assume_role_policy = local.lambda_trust
+}
+resource "aws_iam_role_policy" "api" {
+  name = "${local.name}-api"
+  role = aws_iam_role.api.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      { Effect = "Allow", Action = ["dynamodb:Query", "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:BatchWriteItem"], Resource = aws_dynamodb_table.main.arn },
+      { Effect = "Allow", Action = ["dynamodb:Query", "dynamodb:GetItem"], Resource = aws_dynamodb_table.main.arn },
+      { Effect = "Allow", Action = "dynamodb:UpdateItem", Resource = aws_dynamodb_table.main.arn, Condition = { "ForAllValues:StringEquals" = { "dynamodb:LeadingKeys" = ["usage"] } } },
       { Effect = "Allow", Action = "ssm:GetParameter", Resource = aws_ssm_parameter.gemini_key.arn },
       { Effect = "Allow", Action = "kms:Decrypt", Resource = "*", Condition = { StringEquals = { "kms:ViaService" = "ssm.${var.region}.amazonaws.com" } } },
-      { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = ["${aws_cloudwatch_log_group.api.arn}:*", "${aws_cloudwatch_log_group.ingest.arn}:*"] },
+      { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.api.arn}:*" },
+    ]
+  })
+}
+
+# ingest writes records and cameras; it needs no read and no key
+resource "aws_iam_role" "ingest" {
+  name               = "${local.name}-ingest"
+  assume_role_policy = local.lambda_trust
+}
+resource "aws_iam_role_policy" "ingest" {
+  name = "${local.name}-ingest"
+  role = aws_iam_role.ingest.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      { Effect = "Allow", Action = "dynamodb:BatchWriteItem", Resource = aws_dynamodb_table.main.arn },
+      { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.ingest.arn}:*" },
     ]
   })
 }
@@ -85,7 +108,7 @@ resource "aws_cloudwatch_log_group" "ingest" {
 
 resource "aws_lambda_function" "api" {
   function_name    = "${local.name}-api"
-  role             = aws_iam_role.lambda.arn
+  role             = aws_iam_role.api.arn
   runtime          = "nodejs22.x"
   architectures    = ["arm64"]
   handler          = "index.handler"
@@ -110,7 +133,7 @@ resource "aws_lambda_function" "api" {
 
 resource "aws_lambda_function" "ingest" {
   function_name    = "${local.name}-ingest"
-  role             = aws_iam_role.lambda.arn
+  role             = aws_iam_role.ingest.arn
   runtime          = "nodejs22.x"
   architectures    = ["arm64"]
   handler          = "index.handler"

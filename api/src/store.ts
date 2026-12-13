@@ -18,3 +18,15 @@ export interface Store {
   putCameras(cams: Camera[]): Promise<void>;
   counter: CounterStore;
 }
+
+/** The same store, reading the camera list once: every tool call validates its camera against it. */
+export function cachingCameras(store: Store): Store {
+  let cams: Promise<CameraInfo[]> | null = null;
+  return {
+    records: (cam, a, b) => store.records(cam, a, b),
+    cameras: () => (cams ??= store.cameras()),
+    putRecords: (r) => store.putRecords(r),
+    putCameras: (c) => store.putCameras(c),
+    counter: store.counter,
+  };
+}

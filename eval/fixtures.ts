@@ -1,12 +1,14 @@
 // Synthetic Traffic Watch records with known patterns, so the evaluation has right answers:
 // 4 weeks (Mon 2026-11-02 to Sun 2026-11-29, Pacific time), one window an hour, about 10% skipped.
-// Weekday 17:00 has a median of 41 mph, other weekday hours 62, weekends 64. 2026-11-26 has only
-// two measured windows ("not enough data").
+// Weekday 17:00 has a median of 41 mph, other weekday hours 62 (58 in the last week, Nov 23-29, so a
+// question answered from the wrong week gets a wrong number), weekends 64. 2026-11-26 has only two
+// measured windows ("not enough data").
 import type { Camera, Rec } from "../api/src/types.js";
 import { localParts, rangeToUtc } from "../api/src/time.js";
 
 export const CAM: Camera = { id: "d7-301", name: "I-105 at Sepulveda Blvd", route: "I-105", direction: "West", postedMph: 65 };
 export const THIN_DAY = "2026-11-26";
+export const SLOW_WEEK = "2026-11-23";
 
 /** mulberry32: small seeded random numbers. */
 function rng(seed: number) {
@@ -32,7 +34,7 @@ export function makeFixtures(seed: number): Rec[] {
       out.push({ ...base, status: "skipped", reason: ["stream", "moved", "error"][Math.floor(rand() * 3)]!, seconds: 0, tracks: 0, vehicles: 0, speedMph: null, speeding: 0 });
       continue;
     }
-    const p50 = p.weekday >= 5 ? 64 : p.hour === 17 ? 41 : 62;
+    const p50 = p.weekday >= 5 ? 64 : p.hour === 17 ? 41 : p.day >= SLOW_WEEK ? 58 : 62;
     out.push({ ...base, status: "ok", reason: null, seconds: 180, tracks: vehicles + 3, vehicles, speedMph: { p10: p50 - 7, p50, p90: p50 + 7, mean: p50 }, speeding: Math.floor(vehicles * (p50 > 60 ? 0.05 : 0)) });
   }
   return out;

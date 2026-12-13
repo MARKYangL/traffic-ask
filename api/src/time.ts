@@ -36,3 +36,17 @@ export function nextDay(day: string): string {
 export function rangeToUtc(r: { from: string; to: string }): { fromIso: string; toIso: string } {
   return { fromIso: new Date(startOf(r.from)).toISOString(), toIso: new Date(startOf(nextDay(r.to)) - 1).toISOString() };
 }
+
+/** A date plus n days (YYYY-MM-DD, calendar arithmetic). */
+export function addDays(day: string, n: number): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+const zone = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** "2026-12-08 17:17 PST": an instant as Pacific local time, for people and for the model. */
+export function formatLocal(t: string | number): string {
+  const ms = typeof t === "number" ? t : Date.parse(t);
+  const p = Object.fromEntries(zone.formatToParts(ms).map((x) => [x.type, x.value])) as Record<string, string>;
+  return `${localParts(ms).day} ${String(Number(p.hour) % 24).padStart(2, "0")}:${p.minute} ${p.timeZoneName}`;
+}

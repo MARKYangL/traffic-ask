@@ -1,6 +1,8 @@
-# After CI passes on main: apply the Terraform, store the Gemini key, publish the page, load the data.
+# After CI passes on main: apply the Terraform, store the Gemini key, load the data, publish the page.
 # Needs the repository secrets AWS_DEPLOY_ROLE, TF_STATE_BUCKET, ALERT_EMAIL and GEMINI_API_KEY
 # (see SETUP.md), and optionally the variables GEMINI_MODEL and DAILY_MODEL_CALLS.
+# Two jobs: the AWS one must not name an environment, or GitHub's OIDC subject becomes
+# "environment:github-pages" and no longer matches the deploy role's trust (ref:refs/heads/main).
 name: deploy
 on:
   workflow_run:
@@ -15,38 +17,38 @@ on:
         default: false
 permissions:
   contents: read
-  id-token: write # OIDC: no stored AWS keys
-  pages: write
 concurrency:
   group: deploy
   cancel-in-progress: false
 jobs:
-  deploy:
+  aws:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.pages.outputs.page_url }}
+    permissions:
+      contents: read
+      id-token: write # OIDC: no stored AWS keys
+    outputs:
+      api_url: ${{ steps.out.outputs.api_url }}
     env:
       AWS_REGION: us-west-2
       TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
       TF_VAR_gemini_model: ${{ vars.GEMINI_MODEL || 'gemini-flash-lite-latest' }}
       TF_VAR_daily_model_calls: ${{ vars.DAILY_MODEL_CALLS || '200' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: node api/build.mjs
-      - uses: aws-actions/configure-aws-credentials@v5
+      - uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE }}
           aws-region: us-west-2
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
         with:
           terraform_wrapper: false
       - run: terraform -chdir=infra init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
@@ -55,16 +57,46 @@ jobs:
         env:
           KEY: ${{ secrets.GEMINI_API_KEY }}
         run: aws ssm put-parameter --name /traffic-ask/gemini-key --type SecureString --overwrite --value "$KEY" > /dev/null
-      - name: build the page against the live API
+      - id: out
+        run: echo "api_url=$(terraform -chdir=infra output -raw api_url)" >> "$GITHUB_OUTPUT"
+      - name: load the data (a backfill runs in pieces, each within the function's time limit)
+        env:
+          BACKFILL: ${{ inputs.backfill == true }}
         run: |
-          VITE_API_URL="$(terraform -chdir=infra output -raw api_url)" npm run build -w web
-      - uses: actions/upload-pages-artifact@v4
+          payload=$(jq -nc --argjson b "${BACKFILL:-false}" '{backfill: $b}')
+          for _ in $(seq 1 200); do
+            aws lambda invoke --function-name traffic-ask-ingest --cli-binary-format raw-in-base64-out \
+              --cli-read-timeout 120 --payload "$payload" out.json > /dev/null
+            cat out.json; echo
+            next=$(jq -r '.next // empty' out.json)
+            [ -z "$next" ] && break
+            payload=$(jq -nc --arg from "$next" '{backfill: true, from: $from}')
+          done
+  pages:
+    needs: aws
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write # required by deploy-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: build the page against the live API
+        run: npm run build -w web
+        env:
+          VITE_API_URL: ${{ needs.aws.outputs.api_url }}
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: web/dist
       - id: pages
-        uses: actions/deploy-pages@v4
-      - name: load the data
-        run: |
-          aws lambda invoke --function-name traffic-ask-ingest --cli-binary-format raw-in-base64-out \
-            --payload '{"backfill": ${{ inputs.backfill == true }}}' out.json > /dev/null
-          cat out.json
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

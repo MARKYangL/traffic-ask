@@ -12,7 +12,7 @@ variable "gemini_model" {
   default = "gemini-flash-lite-latest"
 }
 variable "daily_model_calls" {
-  description = "Daily cap on Gemini calls: the key's free daily limit minus about 100 for the weekly evaluation."
+  description = "Daily cap on Gemini calls: the key's free daily limit minus about 120 for the weekly evaluation."
   type        = number
   default     = 200
 }
