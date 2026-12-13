@@ -1,0 +1,61 @@
+// One table. Records: pk "rec#<cam>", sk = record time. Cameras: pk "camera", sk = id.
+// Usage counter: pk "usage", sk = Pacific date (see limits.ts).
+import { BatchWriteCommand, QueryCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
+import type { Camera, Rec } from "./types.js";
+import { notYet, type CameraInfo, type CounterStore, type Store } from "./store.js";
+
+const strip = <T>(item: Record<string, unknown>): T => {
+  const { pk: _pk, sk: _sk, ttl: _ttl, ...rest } = item;
+  return rest as T;
+};
+
+export class DynamoStore implements Store {
+  counter: CounterStore = notYet;
+  constructor(readonly table: string, readonly doc: DynamoDBDocumentClient) {}
+
+  private async query(input: Omit<ConstructorParameters<typeof QueryCommand>[0], "TableName">): Promise<Record<string, unknown>[]> {
+    const out: Record<string, unknown>[] = [];
+    let start: Record<string, unknown> | undefined;
+    do {
+      const r = await this.doc.send(new QueryCommand({ TableName: this.table, ...input, ExclusiveStartKey: start }));
+      out.push(...(r.Items ?? []));
+      start = r.LastEvaluatedKey;
+    } while (start);
+    return out;
+  }
+
+  async records(cam: string, fromIso: string, toIso: string): Promise<Rec[]> {
+    const items = await this.query({ KeyConditionExpression: "pk = :pk AND sk BETWEEN :a AND :b", ExpressionAttributeValues: { ":pk": `rec#${cam}`, ":a": fromIso, ":b": toIso } });
+    return items.map((i) => strip<Rec>(i));
+  }
+
+  private async edge(cam: string, forward: boolean): Promise<string | null> {
+    const r = await this.doc.send(new QueryCommand({ TableName: this.table, KeyConditionExpression: "pk = :pk", ExpressionAttributeValues: { ":pk": `rec#${cam}` }, ScanIndexForward: forward, Limit: 1, ProjectionExpression: "sk" }));
+    return (r.Items?.[0]?.sk as string | undefined) ?? null;
+  }
+
+  async cameras(): Promise<CameraInfo[]> {
+    const cams = (await this.query({ KeyConditionExpression: "pk = :pk", ExpressionAttributeValues: { ":pk": "camera" } })).map((i) => strip<Camera>(i));
+    return Promise.all(cams.map(async (c) => ({ ...c, first: await this.edge(c.id, true), last: await this.edge(c.id, false) })));
+  }
+
+  private async write(items: Record<string, unknown>[]): Promise<void> {
+    for (let i = 0; i < items.length; i += 25) {
+      let req: { PutRequest: { Item: Record<string, unknown> } }[] | undefined = items.slice(i, i + 25).map((Item) => ({ PutRequest: { Item } }));
+      for (let attempt = 0; req && req.length; attempt++) {
+        if (attempt > 5) throw new Error("DynamoDB kept items unprocessed");
+        const r = await this.doc.send(new BatchWriteCommand({ RequestItems: { [this.table]: req } }));
+        req = r.UnprocessedItems?.[this.table] as typeof req;
+        if (req?.length) await new Promise((res) => setTimeout(res, 50 * 2 ** attempt));
+      }
+    }
+  }
+
+  async putRecords(recs: Rec[]): Promise<number> {
+    await this.write(recs.map((r) => ({ pk: `rec#${r.cam}`, sk: r.t, ...r })));
+    return recs.length;
+  }
+  async putCameras(cams: Camera[]): Promise<void> {
+    await this.write(cams.map((c) => ({ pk: "camera", sk: c.id, ...c })));
+  }
+}
