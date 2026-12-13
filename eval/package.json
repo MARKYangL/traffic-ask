@@ -1,1 +1,16 @@
-{"name":"@traffic-ask/eval","private":true,"type":"module"}
+{
+  "name": "@traffic-ask/eval",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "eval": "tsx run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
