@@ -40,7 +40,7 @@ export async function ingest(store: Store, fetchJson: FetchJson, opts: { now: Da
   return { days, written, next };
 }
 
-/** fetch-based FetchJson for the Lambda: 404 is null, anything else not ok is an error. */
+/** fetch-based FetchJson for the Worker and the reload script: 404 is null, anything else not ok is an error. */
 export const httpJson: FetchJson = async (url) => {
   const r = await fetch(url, { headers: { "cache-control": "no-cache" } });
   if (r.status === 404) return null;

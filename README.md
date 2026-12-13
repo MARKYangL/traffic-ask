@@ -16,18 +16,19 @@ An AI model (Google Gemini, free tier) writes the answer, but it cannot see the 
 GitHub Pages (React page)
    │  POST /ask {question, lang}            GET /cameras, /stats/…, /latest
    ▼                                             ▲
-Lambda "api" (function URL) ── tools ──► DynamoDB (records, cameras, usage)
+Cloudflare Worker (fetch) ── tools ──► D1 (SQLite: records, cameras, usage)
    │      ▲
    ▼      │ tool calls and results
 Gemini API (free tier)
 
-EventBridge Scheduler (hourly) ─► Lambda "ingest" ─► Traffic Watch's public JSON ─► DynamoDB
-CloudWatch alarms and a $1 budget ─► email
+Cron Trigger (hourly) ─► the same Worker (scheduled) ─► Traffic Watch's public JSON ─► D1
+GitHub Actions: deploy, full reload (wrangler d1 execute), daily health check ─► GitHub's failure email
 ```
 
 - **Tools, not free text.** The model can call `list_cameras`, `speed_by_hour`, `speed_by_weekday`, `daily_summary`, `compare_periods` and `latest`. They validate their arguments: a bad date or an unknown camera comes back as an error the model can correct. Every figure carries the number of measured windows behind it, and below 3 the model must say there is not enough data.
 - **At most 4 rounds of tool calls** per question, then the model must answer. All days and hours are in Pacific time. The model does no date arithmetic: it is given the Pacific dates for today, yesterday, this week, last week, the week before last, this month and last month, and every time it sees in a result is also given in Pacific time. A question can take at most 25 seconds; each model call gets the time that is left.
-- **Data sync.** Every hour a scheduled function reads the day files Traffic Watch publishes and writes them to DynamoDB, keyed by camera and time. Writing the same records again changes nothing. Writes are paced to the table's 5 write units; a full reload runs in pieces that each fit in one invocation. Traffic Watch itself is unchanged and holds no AWS credentials.
+- **Data sync.** Every hour a Cron Trigger has the Worker read the recent day files Traffic Watch publishes and write them to D1, keyed by camera and time. Writing the same records again changes nothing. A full reload is a SQL file built in GitHub Actions and run with `wrangler d1 execute`, so no public endpoint can write. Traffic Watch itself is unchanged.
+- **10 ms of CPU.** The free plan gives a Worker 10 ms of CPU per request (waiting for Gemini or the database does not count). Each record is stored with its Pacific day, hour and weekday, and the statistics are SQL in D1 (tested equal to the JS ones), so a tool call costs the Worker almost nothing. Pacific time is plain arithmetic, tested against `Intl` for every hour from 2024 to 2027: with `Intl`, a 92-day breakdown alone took 12 ms.
 - **Limits.**
   - A daily cap on model calls keeps the free quota safe: one question can take up to 5 calls. Gemini's own limits are told apart: its per-day quota means "come back tomorrow", its per-minute rate "try again in a minute".
   - At most 3 questions are answered at once. A slot left by a crashed invocation expires after 60 seconds.
@@ -46,31 +47,25 @@ A question passes when the model called a suitable query and the answer contains
 
 **Score:** not run yet. The first run happens at launch; after that it runs weekly, and [`eval/results.json`](eval/results.json) keeps the latest.
 
-Every push also runs 136 deterministic checks:
+Every push also runs 141 deterministic checks:
 
 - the statistics, tools, limits and ask loop, with a scripted stand-in model;
 - the handler, including a test that a question never reaches the logs;
 - the page, in a browser;
-- the Terraform free-tier checks and the setup script.
+- the D1 queries against SQLite, the reload SQL, the Worker bundle and the workflows.
 
 ## What it costs
 
-Nothing. It uses only AWS's always-free allowances, which do not expire with the 12-month trial, and Gemini's free tier without billing, so going over a limit is an error, never a charge.
+Nothing, and it cannot: Cloudflare's free plan needs no payment card, and neither does Gemini's free tier without billing. Past a free limit, requests fail; nothing is charged.
 
-| Service | Free every month | Used here |
+| Service | Free | Used here |
 |---|---|---|
-| Lambda | 1 million requests, 400,000 GB-s | ~720 ingest runs plus questions |
-| Lambda function URL | no charge (API Gateway would bill per request, so it is not used) | the public API |
-| DynamoDB, provisioned | 25 GB, 25 read and 25 write units | 5 read and 5 write units, a few MB |
-| EventBridge Scheduler | 14 million invocations | ~720 |
-| CloudWatch | 10 alarms, 5 GB of logs | 6 alarms, logs kept 7 days |
-| SNS | 1,000 email notifications | alerts only |
-| SSM Parameter Store, standard | free | the Gemini key |
-| AWS Budgets | 2 budgets | 1, alerting at $1 |
-| S3 | not free | the Terraform state, a few KB: well under a cent a month |
+| Workers | 100,000 requests a day, 10 ms CPU each | questions, data reads, 24 cron runs a day |
+| D1 | 5 GB; 5 million rows read a day | a few MB; public reads limited to 31 days and cached 5 minutes |
+| Cron Triggers | 5 per account | 1 |
+| Workers logs | included | route, tools and timings only |
+| GitHub Actions and Pages | free for public repositories | tests, deploys, reload, health check, the page |
 | Gemini API, free tier | a daily request limit per model | capped below it |
-
-The free allowances are per account. The setup script checks what the account already uses and stops if this project would push anything past its free amount.
 
 ## API
 
@@ -88,12 +83,12 @@ The read-only routes are open to anyone. Dates are local dates in Pacific time, 
 
 | Path | Role |
 |---|---|
-| `api/` | Lambda code (TypeScript): statistics, store, ingest, tools, Gemini adapter, limits, the ask loop, handlers |
+| `api/` | The Worker (TypeScript): statistics, D1 store, ingest, tools, Gemini adapter, limits, the ask loop, the reload SQL |
 | `web/` | The page (React, Vite, hand-drawn SVG chart), English and Chinese |
 | `eval/` | Fixtures, questions, scorer, runner |
-| `infra/` | Terraform |
-| `scripts/bootstrap.sh` | One-time account setup (see [SETUP.md](SETUP.md)) |
-| `.github/workflows/` | `ci` (tests), `deploy` (after CI on main), `eval` (weekly) |
+| `migrations/` | D1 schema |
+| `wrangler.toml` | Worker, D1 binding, cron trigger, settings (one-time setup: [SETUP.md](SETUP.md)) |
+| `.github/workflows/` | `ci` (tests), `deploy` (after CI on main), `eval` (weekly), `health` (daily) |
 
 ## Limits and caveats
 

@@ -1,6 +1,4 @@
 node_modules/
 dist/
 .superpowers/
-*.tfstate*
-.terraform/
-infra/.build/
+dist-worker/

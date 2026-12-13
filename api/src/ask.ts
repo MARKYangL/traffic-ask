@@ -13,7 +13,7 @@ export const MAX_QUESTION = 300;
 export const MAX_TOOL_ROUNDS = 4;
 /** Calls of one turn beyond this get an error result instead of running. */
 export const MAX_CALLS_PER_TURN = 6;
-/** The whole question must finish in this time (the Lambda allows 30 s). */
+/** The whole question must finish in this time (an in-flight slot goes stale after 60 s). */
 export const DEADLINE_MS = 25_000;
 
 export type AskResult = { answer: string; calls: ToolResult[]; chart: Chart | null };

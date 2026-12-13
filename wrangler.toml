@@ -1,0 +1,25 @@
+# Cloudflare Worker: the API (fetch) and the hourly copy of Traffic Watch's data (scheduled).
+# Free plan only: no card, nothing billable. The deploy workflow fills in database_id.
+name = "traffic-ask"
+main = "api/src/worker.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "traffic-ask"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 * * * *"] # every hour at :17
+
+# Overridden by the deploy from the repository variables GEMINI_MODEL and DAILY_MODEL_CALLS.
+[vars]
+GEMINI_MODEL = "gemini-flash-lite-latest"
+DAILY_MODEL_CALLS = "200"
+ALLOW_ORIGIN = "https://markyangl.github.io"
+
+[observability]
+enabled = true

@@ -1,0 +1,26 @@
+# Daily: is the API up, and has the hourly copy kept up with Traffic Watch? A failed run makes GitHub
+# email the owner. Traffic Watch itself skips hours, so the check compares with it, not with the clock.
+name: health
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 15 * * *"
+permissions:
+  contents: read
+jobs:
+  check:
+    if: vars.DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: API answers and its data is as recent as Traffic Watch's
+        run: |
+          sub=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
+          api_last=$(curl -fsS "https://traffic-ask.$sub.workers.dev/cameras" | jq -r '[.cameras[].last] | max')
+          tw_last=$(curl -fsS "https://markyangl.github.io/traffic-watch/data/summary.json" | jq -r '[.cams[].latest.t] | max')
+          echo "API: $api_last  Traffic Watch: $tw_last"
+          behind=$(( $(date -d "$tw_last" +%s) - $(date -d "$api_last" +%s) ))
+          [ "$behind" -le 7200 ] || { echo "the API is $((behind / 3600)) h behind Traffic Watch"; exit 1; }

@@ -16,18 +16,19 @@
 GitHub Pages（React 页面）
    │  POST /ask {question, lang}            GET /cameras、/stats/…、/latest
    ▼                                             ▲
-Lambda "api"（函数 URL）── 工具 ──► DynamoDB（记录、摄像头、用量）
+Cloudflare Worker（fetch）── 工具 ──► D1（SQLite：记录、摄像头、用量）
    │      ▲
    ▼      │ 工具调用和结果
 Gemini API（免费版）
 
-EventBridge Scheduler（每小时）─► Lambda "ingest" ─► Traffic Watch 公开的 JSON ─► DynamoDB
-CloudWatch 告警和 1 美元预算 ─► 邮件
+Cron Trigger（每小时）─► 同一个 Worker（scheduled）─► Traffic Watch 公开的 JSON ─► D1
+GitHub Actions：部署、全量重新加载（wrangler d1 execute）、每日健康检查 ─► GitHub 的失败通知邮件
 ```
 
 - **只能用工具，不能自由发挥。** 模型只能调用 `list_cameras`、`speed_by_hour`、`speed_by_weekday`、`daily_summary`、`compare_periods` 和 `latest`。这些工具会检查参数：日期写错或者摄像头不存在，都会返回错误，模型可以改正后重试。每个数字都附带它基于多少个已测时段；少于 3 个时，模型必须说明数据不够。
 - **每个问题最多 4 轮工具调用**，之后必须给出回答。所有日期和小时都按太平洋时间。模型不需要自己推算日期：今天、昨天、本周、上周、上上周、本月和上月对应的太平洋时间日期都直接告诉它，查询结果里的每个时间也都附带太平洋时间。一个问题最多 25 秒，每次调用模型只给剩下的时间。
-- **数据同步。** 定时函数每小时读一次 Traffic Watch 发布的每日文件，按摄像头和时间写进 DynamoDB；重复写入不会产生重复记录。写入速度控制在数据表的 5 个写容量单位以内；全部重新加载时会分成几段，每段都在一次调用的时限内完成。Traffic Watch 本身不用改，也不持有任何 AWS 凭证。
+- **数据同步。** Cron Trigger 每小时让 Worker 读一次 Traffic Watch 最近几天发布的每日文件，按摄像头和时间写进 D1；重复写入不会产生重复记录。全量重新加载是在 GitHub Actions 里生成一个 SQL 文件，用 `wrangler d1 execute` 执行，所以没有任何公开接口能写数据。Traffic Watch 本身不用改。
+- **10 毫秒 CPU。** 免费计划里，Worker 每个请求只有 10 毫秒 CPU 时间（等待 Gemini 或数据库的时间不算）。每条记录写入时就附带它的太平洋时间日期、小时和星期，统计直接用 D1 里的 SQL 计算（测试保证和 JS 版结果完全一致），所以一次工具调用几乎不占 Worker 的 CPU。太平洋时间换算是纯算术，测试里和 `Intl` 逐小时比对了 2024 到 2027 年：用 `Intl` 的话，光是一个 92 天的按小时统计就要 12 毫秒。
 - **限制。**
   - 每天的模型调用次数有上限，保护免费额度；一个问题最多会调用 5 次模型。Gemini 自己的限额会分开处理：每日额度用完提示"明天再来"，每分钟限额提示"过一分钟再试"。
   - 最多同时回答 3 个问题；中途崩溃的调用占着的名额 60 秒后自动释放。
@@ -46,31 +47,25 @@ CloudWatch 告警和 1 美元预算 ─► 邮件
 
 **得分：** 还没跑。上线时跑第一次，之后每周跑一次，最新结果保存在 [`eval/results.json`](eval/results.json)。
 
-每次推送还会运行 136 项确定性检查：
+每次推送还会运行 141 项确定性检查：
 
 - 统计、工具、限额和问答流程，用脚本化的假模型；
 - 后端入口，包括检查提问绝不会出现在日志里；
 - 网页，在浏览器里测试；
-- Terraform 免费额度检查和安装脚本。
+- 在 SQLite 上测试 D1 查询、重新加载的 SQL、Worker 打包和工作流配置。
 
 ## 费用
 
-零。只用 AWS 永久免费的额度（不会随 12 个月试用期结束而过期），以及没有开通付费的 Gemini 免费版，超出上限只会报错，不会扣钱。
+零，而且不可能产生费用：Cloudflare 免费计划不用绑卡，不开通付费的 Gemini 免费版也一样。超出免费额度只会报错，不会扣钱。
 
-| 服务 | 每月免费 | 这里的用量 |
+| 服务 | 免费额度 | 这里的用量 |
 |---|---|---|
-| Lambda | 100 万次请求、40 万 GB-秒 | 约 720 次同步，加上提问 |
-| Lambda 函数 URL | 不收费（API Gateway 按请求收费，所以不用） | 公开 API |
-| DynamoDB（预置容量） | 25 GB、25 个读和 25 个写容量单位 | 5 读、5 写，几 MB |
-| EventBridge Scheduler | 1400 万次调用 | 约 720 次 |
-| CloudWatch | 10 个告警、5 GB 日志 | 6 个告警，日志保留 7 天 |
-| SNS | 1000 封邮件通知 | 只发告警 |
-| SSM 参数存储（标准） | 免费 | Gemini 密钥 |
-| AWS Budgets | 2 个预算 | 1 个，1 美元时提醒 |
-| S3 | 不免费 | Terraform 状态文件，几 KB，每月远不到 1 美分 |
+| Workers | 每天 10 万次请求，每次 10 毫秒 CPU | 提问、数据查询、每天 24 次定时同步 |
+| D1 | 5 GB；每天读 500 万行 | 几 MB；公开查询限 31 天，缓存 5 分钟 |
+| Cron Triggers | 每个账号 5 个 | 1 个 |
+| Workers 日志 | 包含在内 | 只记接口、工具和耗时 |
+| GitHub Actions 和 Pages | 公开仓库免费 | 测试、部署、重新加载、健康检查、网页 |
 | Gemini API 免费版 | 每个模型每天有请求上限 | 上限设得比它低 |
-
-免费额度是整个账号共用的。安装脚本会先检查账号里已经用了多少，如果这个项目会让某项超出免费额度，就会停下来。
 
 ## API
 
@@ -88,12 +83,12 @@ CloudWatch 告警和 1 美元预算 ─► 邮件
 
 | 路径 | 作用 |
 |---|---|
-| `api/` | Lambda 代码（TypeScript）：统计、存储、同步、工具、Gemini 适配、限额、问答流程、入口 |
+| `api/` | Worker 代码（TypeScript）：统计、D1 存储、同步、工具、Gemini 适配、限额、问答流程、重新加载的 SQL |
 | `web/` | 网页（React、Vite、手写 SVG 图表），中英双语 |
 | `eval/` | 测试数据、题目、打分和运行脚本 |
-| `infra/` | Terraform |
-| `scripts/bootstrap.sh` | 一次性的账号设置（见 [SETUP.zh-CN.md](SETUP.zh-CN.md)） |
-| `.github/workflows/` | `ci`（测试）、`deploy`（main 上 CI 通过后部署）、`eval`（每周评测） |
+| `migrations/` | D1 数据表结构 |
+| `wrangler.toml` | Worker、D1 绑定、定时任务和设置（一次性设置见 [SETUP.zh-CN.md](SETUP.zh-CN.md)） |
+| `.github/workflows/` | `ci`（测试）、`deploy`（main 上 CI 通过后部署）、`eval`（每周评测）、`health`（每日检查） |
 
 ## 局限
 

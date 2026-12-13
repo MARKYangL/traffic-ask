@@ -1,24 +1,43 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
-const deploy = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
-// split into jobs: two-space-indented keys under "jobs:"
+const read = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+const deploy = read(".github/workflows/deploy.yml");
 const jobs = Object.fromEntries(deploy.split(/\njobs:\n/)[1].split(/\n(?=  [a-z][\w-]*:\n)/).map((b) => [b.match(/^\s*([\w-]+):/)[1], b]));
 
-test("the job that signs in to AWS names no environment (the OIDC subject must stay ref:refs/heads/main)", () => {
-  const aws = Object.entries(jobs).filter(([, b]) => b.includes("configure-aws-credentials"));
-  assert.equal(aws.length, 1);
-  assert.doesNotMatch(aws[0][1], /\n    environment:/);
+test("deploy runs only once the owner turns it on", () => {
+  assert.match(deploy, /vars\.DEPLOY == 'true'/);
 });
-test("Pages is published from a job with the github-pages environment", () => {
+test("the Worker job applies the migrations before deploying, and reloads only through wrangler", () => {
+  const w = jobs.worker;
+  assert.ok(w, "a worker job");
+  const order = ["d1 migrations apply", "wrangler deploy", "secret put GEMINI_API_KEY"].map((s) => w.indexOf(s));
+  assert.ok(order.every((i) => i > 0) && order[0] < order[1] && order[1] < order[2], `order ${order}`);
+  assert.match(w, /d1 execute traffic-ask --remote --file/);
+  assert.doesNotMatch(deploy, /aws|terraform/i);
+});
+test("Pages is published from its own job with the github-pages environment", () => {
   const pages = Object.values(jobs).find((b) => b.includes("deploy-pages"));
   assert.match(pages, /\n    environment:\n      name: github-pages/);
-  assert.doesNotMatch(pages, /configure-aws-credentials/);
 });
-test("third-party actions are pinned by commit", () => {
-  for (const f of ["ci.yml", "deploy.yml", "eval.yml"]) {
-    const y = readFileSync(new URL(`../../.github/workflows/${f}`, import.meta.url), "utf8");
+test("actions are pinned by commit", () => {
+  for (const f of ["ci.yml", "deploy.yml", "eval.yml", "health.yml"]) {
+    const y = read(`.github/workflows/${f}`);
     for (const m of y.matchAll(/uses:\s*(\S+)/g)) assert.match(m[1], /@[0-9a-f]{40}$/, `${f}: ${m[1]}`);
   }
+});
+test("the daily health check compares the API with Traffic Watch", () => {
+  const h = read(".github/workflows/health.yml");
+  assert.match(h, /schedule:/);
+  assert.match(h, /\/cameras/);
+  assert.match(h, /traffic-watch\/data\/summary\.json/);
+});
+test("Cloudflare configuration stays inside the free plan", () => {
+  const w = read("wrangler.toml");
+  assert.equal((w.match(/crons\s*=\s*\[([^\]]*)\]/)[1].match(/"/g) || []).length / 2, 1, "one cron trigger");
+  assert.match(w, /binding = "DB"/);
+  assert.doesNotMatch(w, /usage_model|durable_objects|\[limits\]|queues/);
+  assert.ok(existsSync(new URL("../../migrations/0001_init.sql", import.meta.url)));
+  assert.ok(!existsSync(new URL("../../infra", import.meta.url)), "no AWS infrastructure left");
 });
