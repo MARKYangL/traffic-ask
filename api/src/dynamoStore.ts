@@ -2,7 +2,8 @@
 // Usage counter: pk "usage", sk = Pacific date (see limits.ts).
 import { BatchWriteCommand, QueryCommand, type DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import type { Camera, Rec } from "./types.js";
-import { notYet, type CameraInfo, type CounterStore, type Store } from "./store.js";
+import { DynamoCounter } from "./limits.js";
+import { type CameraInfo, type CounterStore, type Store } from "./store.js";
 
 const strip = <T>(item: Record<string, unknown>): T => {
   const { pk: _pk, sk: _sk, ttl: _ttl, ...rest } = item;
@@ -10,8 +11,10 @@ const strip = <T>(item: Record<string, unknown>): T => {
 };
 
 export class DynamoStore implements Store {
-  counter: CounterStore = notYet;
-  constructor(readonly table: string, readonly doc: DynamoDBDocumentClient) {}
+  counter: CounterStore;
+  constructor(readonly table: string, readonly doc: DynamoDBDocumentClient) {
+    this.counter = new DynamoCounter(table, doc);
+  }
 
   private async query(input: Omit<ConstructorParameters<typeof QueryCommand>[0], "TableName">): Promise<Record<string, unknown>[]> {
     const out: Record<string, unknown>[] = [];

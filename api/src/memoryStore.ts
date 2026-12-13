@@ -1,10 +1,11 @@
 import type { Camera, Rec } from "./types.js";
-import { notYet, type CameraInfo, type CounterStore, type Store } from "./store.js";
+import { MemoryCounter } from "./limits.js";
+import { type CameraInfo, type CounterStore, type Store } from "./store.js";
 
 export class MemoryStore implements Store {
   private recs = new Map<string, Rec>();
   private cams = new Map<string, Camera>();
-  counter: CounterStore = notYet;
+  counter: CounterStore = new MemoryCounter();
 
   async records(cam: string, fromIso: string, toIso: string): Promise<Rec[]> {
     return [...this.recs.values()].filter((r) => r.cam === cam && r.t >= fromIso && r.t <= toIso).sort((a, b) => a.t.localeCompare(b.t));

@@ -18,9 +18,3 @@ export interface Store {
   putCameras(cams: Camera[]): Promise<void>;
   counter: CounterStore;
 }
-
-export const notYet: CounterStore = {
-  takeCall: async () => { throw new Error("not implemented"); },
-  enter: async () => { throw new Error("not implemented"); },
-  leave: async () => { throw new Error("not implemented"); },
-};
