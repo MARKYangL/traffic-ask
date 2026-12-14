@@ -27,7 +27,7 @@ for (const item of items) {
   }
   out.push(row);
   console.log(`${row.pass ? "pass" : "FAIL"} ${item.id}${row.pass ? "" : ": " + row.reasons.join("; ")}`);
-  await new Promise((r) => setTimeout(r, 5000)); // stay under the free tier's per-minute limit
+  await new Promise((r) => setTimeout(r, 15000)); // stay under the free tier's per-minute limit (one question can make 5 calls)
 }
 const passed = out.filter((r) => r.pass).length;
 writeFileSync(new URL("./results.json", import.meta.url), JSON.stringify({ date: new Date().toISOString().slice(0, 10), model: modelId, passed, total: out.length, items: out }, null, 1) + "\n");

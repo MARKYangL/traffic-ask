@@ -45,7 +45,7 @@ GitHub Actions: deploy, full reload (wrangler d1 execute), daily health check â”
 
 A question passes when the model called a suitable query and the answer contains the right numbers, or refuses or says "not enough data" where it should. Scoring is automatic.
 
-**Score:** not run yet. The first run happens at launch; after that it runs weekly, and [`eval/results.json`](eval/results.json) keeps the latest.
+**Score:** 21 of 23 on the first run (2026-12-14, `gemini-flash-lite-latest`). Of the two misses, one hit Gemini's per-minute limit (the runner now waits longer between questions), and one, "How fast will traffic be next Monday at 5 pm?", was declined as a forecast without looking up the past pattern first. It runs weekly; [`eval/results.json`](eval/results.json) keeps the latest.
 
 Every push also runs 145 deterministic checks:
 
