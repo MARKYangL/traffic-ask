@@ -1,0 +1,16 @@
+# By hand: which Gemini models this key can call (to choose GEMINI_MODEL). Prints names only.
+name: models
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Flash-Lite models that support generateContent
+        env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          curl -fsS -H "x-goog-api-key: $KEY" "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000" \
+            | jq -r '.models[] | select(.supportedGenerationMethods | index("generateContent")) | .name' | sed 's|^models/||' | grep -i flash | sort
