@@ -6,9 +6,9 @@ Ask a question about freeway traffic in plain English or Chinese, such as "Which
 
 An AI model (Google Gemini, free tier) writes the answer, but it cannot see the data directly. It can only call six typed data queries. Every query it made is listed under the answer, and the chart is drawn from the query results, not from the model's text.
 
-![The question page with an answer, a chart of median speed by hour, and the list of data queries](docs/screenshot.png)
+![A live answer on a phone: weekend speeds, each marked as not enough data, a weekday chart and the query behind it](docs/screenshot.png)
 
-*Screenshot from the browser test, with stand-in data.*
+*A live answer (December 2026). With only one measured window per weekend day, the model gives the numbers and says they are not enough data, rather than drawing a conclusion.*
 
 ## How it works
 

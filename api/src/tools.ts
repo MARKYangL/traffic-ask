@@ -5,6 +5,8 @@ import type { Range } from "./types.js";
 import { formatLocal, rangeToUtc } from "./time.js";
 
 const MAX_DAYS = 92;
+/** Weekday names next to the index (0 = Monday), so answers name the day. */
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const DATE = { type: "string", description: "Local date in Pacific time, YYYY-MM-DD" } as const;
 const CAM = { type: "string", description: "Camera id, from list_cameras" } as const;
 const RANGE = { cam: CAM, from: { ...DATE, description: "First day, YYYY-MM-DD (Pacific time)" }, to: { ...DATE, description: "Last day, included, YYYY-MM-DD (Pacific time)" } };
@@ -63,7 +65,7 @@ export async function runTool(name: string, rawArgs: unknown, store: Store, opts
       }
       case "speed_by_weekday": {
         const c = await cam(args.cam, store), r = range_(args);
-        data = { cam: c, ...r, rows: await store.stats.byWeekday(c, ...utc(r)) };
+        data = { cam: c, ...r, rows: (await store.stats.byWeekday(c, ...utc(r))).map((x) => ({ ...x, name: DAY_NAMES[x.weekday] })) };
         break;
       }
       case "daily_summary": {

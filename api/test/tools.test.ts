@@ -71,3 +71,12 @@ describe("tools use the store's statistics, not the raw records (the Worker's CP
     }
   });
 });
+
+describe("weekday rows carry the day's name", () => {
+  test("so the model says Saturday, not weekday 5", async () => {
+    const r = await runTool("speed_by_weekday", { cam: "c", from: "2026-12-14", to: "2026-12-15" }, store);
+    if (!r.ok) throw new Error(r.error);
+    const rows = (r.data as { rows: { weekday: number; name: string }[] }).rows;
+    expect(rows.map((x) => x.name)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
+  });
+});
