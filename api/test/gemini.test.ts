@@ -102,3 +102,17 @@ describe("GeminiModel limits and rounds", () => {
     await check;
   });
 });
+
+describe("GeminiModel API version", () => {
+  test("calls v1beta, where the -latest aliases and function calling live", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      seen.push(String(url));
+      return new Response(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "ok" }] } }] }), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    try {
+      await new GeminiModel("k", "gemini-flash-lite-latest").turn({ system: "s", tools: [], messages: [{ role: "user", text: "q" }] });
+    } finally { vi.unstubAllGlobals(); }
+    expect(seen[0]).toContain("/v1beta/models/gemini-flash-lite-latest:generateContent");
+  });
+});

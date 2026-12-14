@@ -15,7 +15,8 @@ function contents(messages: Msg[]): unknown[] {
 export class GeminiModel implements Model {
   private client: Client;
   constructor(apiKey: string, private modelId: string, client?: Client) {
-    this.client = client ?? (new GoogleGenAI({ apiKey }) as unknown as Client);
+    // v1beta: the -latest model aliases exist only there, and it carries function calling first
+    this.client = client ?? (new GoogleGenAI({ apiKey, apiVersion: "v1beta" }) as unknown as Client);
   }
 
   async turn(req: TurnRequest): Promise<Turn> {
