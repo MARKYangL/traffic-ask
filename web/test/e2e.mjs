@@ -74,6 +74,15 @@ try {
   check(/went wrong|try again/i.test(await page.locator(".notice").textContent()), "error message");
   await page.close();
 
+  ({ page, errors } = await open("?lang=zh", () => [400, { error: "input", code: "too_long", message: "questions are at most 300 characters" }]));
+  await page.fill("#q", "hi"); await page.click("button[type=submit]"); await page.waitForSelector(".notice");
+  check(/300 个字/.test(await page.locator(".notice").textContent()), "input errors are shown in the page's language");
+  await page.close();
+  const WEEK = { ...ANSWER, chart: { kind: "weekdays", points: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, i) => ({ label, value: 60 + i, windows: 5 })) } };
+  ({ page, errors } = await open("?lang=zh", () => [200, WEEK]));
+  await page.fill("#q", "hi"); await page.click("button[type=submit]"); await page.waitForSelector(".chart");
+  check(/周一[\s\S]*周日/.test(await page.locator(".chart svg").textContent()), "weekday labels are translated");
+  await page.close();
   ({ page, errors } = await open("?lang=en", () => [200, ANSWER]));
   await page.click(".lang");
   check((await page.locator("button[type=submit]").textContent()).includes("提问"), "the language switch changes the strings");

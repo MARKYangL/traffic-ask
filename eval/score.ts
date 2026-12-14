@@ -7,7 +7,9 @@ export type Item = {
   lang: "en" | "zh";
   question: string;
   now: string;
-  expect: { tools?: string[]; numbers?: number[]; contains?: string[]; refuse?: boolean; notEnough?: boolean; ranges?: { from: string; to: string }[] };
+  expect: { tools?: string[]; numbers?: number[]; contains?: string[]; refuse?: boolean; notEnough?: boolean; ranges?: { from: string; to: string }[];
+    /** Either no query (a fair refusal) or only these: for questions that may be declined, such as forecasts. */
+    toolsIfAny?: string[] };
 };
 export type Answer = { answer: string; calls: ToolResult[] };
 
@@ -25,6 +27,7 @@ export function score(item: Item, a: Answer): { pass: boolean; reasons: string[]
     if (tools.some((t) => t !== "list_cameras")) reasons.push(`expected a refusal, but it called ${tools.join(", ")}`);
   }
   if (e.tools && !e.tools.some((t) => tools.includes(t))) reasons.push(`expected a call to ${e.tools.join(" or ")}, got ${tools.join(", ") || "none"}`);
+  if (e.toolsIfAny && tools.some((t) => !e.toolsIfAny!.includes(t))) reasons.push(`expected no query or only ${e.toolsIfAny.join(", ")}, got ${tools.join(", ")}`);
   for (const n of e.numbers ?? []) if (!hasNumber(a.answer, n)) reasons.push(`answer lacks ${n}`);
   for (const s of e.contains ?? []) if (!a.answer.includes(s)) reasons.push(`answer lacks "${s}"`);
   if (e.notEnough && !NOT_ENOUGH.test(a.answer)) reasons.push("answer does not say there is not enough data");

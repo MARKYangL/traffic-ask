@@ -1,5 +1,6 @@
 # Daily: is the API up, and has the hourly copy kept up with Traffic Watch? A failed run makes GitHub
 # email the owner. Traffic Watch itself skips hours, so the check compares with it, not with the clock.
+# The API's address is read from the published page: no Cloudflare token is needed here.
 name: health
 on:
   workflow_dispatch:
@@ -11,15 +12,14 @@ jobs:
   check:
     if: vars.DEPLOY == 'true'
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - name: API answers and its data is as recent as Traffic Watch's
         run: |
-          sub=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
-          api_last=$(curl -fsS "https://traffic-ask.$sub.workers.dev/cameras" | jq -r '[.cameras[].last] | max')
+          page=https://markyangl.github.io/traffic-ask/
+          js=$(curl -fsS "$page" | grep -oE 'assets/index-[^"]+\.js' | head -1)
+          api=$(curl -fsS "$page$js" | grep -oE 'https://traffic-ask\.[a-z0-9-]+\.workers\.dev' | head -1)
+          [ -n "$api" ] || { echo "the page does not name its API"; exit 1; }
+          api_last=$(curl -fsS "$api/cameras" | jq -r '[.cameras[].last] | max')
           tw_last=$(curl -fsS "https://markyangl.github.io/traffic-watch/data/summary.json" | jq -r '[.cams[].latest.t] | max')
           echo "API: $api_last  Traffic Watch: $tw_last"
           behind=$(( $(date -d "$tw_last" +%s) - $(date -d "$api_last" +%s) ))

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { askApi, type AskFailure, type AskResult } from "./api";
+import { askApi, type AskFailure, type AskResult, type InputCode } from "./api";
 import { detectLang, STRINGS, type Lang } from "./i18n";
 import Answer from "./Answer";
 
@@ -13,7 +13,7 @@ export default function App() {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AskResult | null>(null);
-  const [failure, setFailure] = useState<{ why: AskFailure; message?: string } | null>(null);
+  const [failure, setFailure] = useState<{ why: AskFailure; code?: InputCode } | null>(null);
 
   useEffect(() => {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
@@ -33,10 +33,10 @@ export default function App() {
     setBusy(true); setFailure(null); setResult(null);
     const r = await askApi(question, lang);
     setBusy(false);
-    if (r.ok) setResult(r.result); else setFailure({ why: r.why, message: r.message });
+    if (r.ok) setResult(r.result); else setFailure({ why: r.why, code: r.code });
   };
 
-  const failureText = failure && (failure.why === "input" ? failure.message ?? t.error : t[failure.why]);
+  const failureText = failure && (failure.why === "input" ? (failure.code && t.inputErrors[failure.code]) || t.error : t[failure.why]);
   return (
     <>
       <header className="top">

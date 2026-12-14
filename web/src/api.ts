@@ -6,14 +6,15 @@ export type AskFailure = "quota" | "rate" | "busy" | "timeout" | "input" | "erro
 
 const API = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
-export async function askApi(question: string, lang: "en" | "zh"): Promise<{ ok: true; result: AskResult } | { ok: false; why: AskFailure; message?: string }> {
+export type InputCode = "empty" | "too_long" | "json" | "too_large";
+export async function askApi(question: string, lang: "en" | "zh"): Promise<{ ok: true; result: AskResult } | { ok: false; why: AskFailure; code?: InputCode }> {
   try {
     const r = await fetch(`${API}/ask`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question, lang }) });
     const body = await r.json().catch(() => ({}));
     if (r.ok) return { ok: true, result: body as AskResult };
     if (r.status === 429) return { ok: false, why: body.error === "busy" ? "busy" : body.error === "rate" ? "rate" : "quota" };
     if (r.status === 504) return { ok: false, why: "timeout" };
-    if (r.status === 400) return { ok: false, why: "input", message: body.message };
+    if (r.status === 400 || r.status === 413) return { ok: false, why: "input", code: body.code };
     return { ok: false, why: "error" };
   } catch {
     return { ok: false, why: "error" };

@@ -23,6 +23,8 @@ const json = (statusCode: number, body: unknown, origin: string): UrlResult => (
 });
 /** Public reads: shorter ranges than the model may ask for, and cacheable for 5 minutes (data changes hourly). */
 const GET_MAX_DAYS = 31;
+/** Largest POST /ask body accepted, in characters. */
+const MAX_BODY = 4096;
 const cached = (r: UrlResult): UrlResult => (r.statusCode === 200 ? { ...r, headers: { ...r.headers, "cache-control": "public, max-age=300" } } : r);
 
 const GETS: Record<string, { tool: string; args: (q: Record<string, string | undefined>) => object }> = {
@@ -43,13 +45,15 @@ export function makeHandler(deps: Deps) {
     try {
       if (method === "OPTIONS") return done({ ...json(204, "", path === "/ask" ? config.allowOrigin : "*"), body: "" });
       if (method === "POST" && path === "/ask") {
+        // a question is at most 300 characters; anything this big is not one (and would cost CPU to parse)
+        if ((event.body?.length ?? 0) > MAX_BODY) return done(json(413, { error: "input", code: "too_large", message: "request too large" }, config.allowOrigin));
         let body: { question?: unknown; lang?: unknown };
         try {
           const raw = event.isBase64Encoded ? Buffer.from(event.body ?? "", "base64").toString("utf8") : event.body ?? "";
           body = JSON.parse(raw);
           if (!body || typeof body !== "object") throw new Error();
         } catch {
-          return done(json(400, { error: "input", message: "body must be JSON: {question, lang}" }, config.allowOrigin));
+          return done(json(400, { error: "input", code: "json", message: "body must be JSON: {question, lang}" }, config.allowOrigin));
         }
         try {
           const r = await ask({ question: String(body.question ?? ""), lang: body.lang === "zh" ? "zh" : "en" }, { model: await deps.model(), store, now: now(), cap: config.dailyCalls, id: event.requestContext.requestId });
@@ -57,7 +61,7 @@ export function makeHandler(deps: Deps) {
           log.toolErrors = r.calls.filter((c) => !c.ok).length;
           return done(json(200, r, config.allowOrigin));
         } catch (e) {
-          if (e instanceof InputError) return done(json(400, { error: "input", message: e.message }, config.allowOrigin));
+          if (e instanceof InputError) return done(json(400, { error: "input", code: e.code, message: e.message }, config.allowOrigin));
           if (e instanceof LimitError) return done(json(429, { error: e.kind }, config.allowOrigin));
           if (e instanceof ModelError) {
             log.modelError = true;

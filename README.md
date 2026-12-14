@@ -47,7 +47,7 @@ A question passes when the model called a suitable query and the answer contains
 
 **Score:** 21 of 23 on the first run (2026-12-14, `gemini-flash-lite-latest`). Of the two misses, one hit Gemini's per-minute limit (the runner now waits longer between questions), and one, "How fast will traffic be next Monday at 5 pm?", was declined as a forecast without looking up the past pattern first. It runs weekly; [`eval/results.json`](eval/results.json) keeps the latest.
 
-Every push also runs 145 deterministic checks:
+Every push also runs 152 deterministic checks:
 
 - the statistics, tools, limits and ask loop, with a scripted stand-in model;
 - the handler, including a test that a question never reaches the logs;

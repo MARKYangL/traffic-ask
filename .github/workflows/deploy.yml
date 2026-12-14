@@ -45,17 +45,20 @@ jobs:
             npx wrangler d1 create traffic-ask > /dev/null
             id=$(npx wrangler d1 list --json | jq -r '.[] | select(.name == "traffic-ask") | .uuid')
           fi
+          [ -n "$id" ] || { echo "::error::no D1 database id (try the deploy again in a minute)"; exit 1; }
           sed -i "s/^database_id = .*/database_id = \"$id\"/" wrangler.toml
       - run: npx wrangler d1 migrations apply traffic-ask --remote
+      - name: store the Gemini key as a Worker secret (before the Worker goes live)
+        env:
+          KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::the GEMINI_API_KEY secret is empty or missing (see SETUP.md)"; exit 1; }
+          printf '%s' "$KEY" | npx wrangler secret put GEMINI_API_KEY
       - name: deploy the Worker
         env:
           MODEL: ${{ vars.GEMINI_MODEL || 'gemini-flash-lite-latest' }}
           CALLS: ${{ vars.DAILY_MODEL_CALLS || '200' }}
         run: npx wrangler deploy --var "GEMINI_MODEL:$MODEL" --var "DAILY_MODEL_CALLS:$CALLS"
-      - name: store the Gemini key as a Worker secret
-        env:
-          KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: printf '%s' "$KEY" | npx wrangler secret put GEMINI_API_KEY
       - name: reload all data (manual runs with backfill)
         if: inputs.backfill == true
         run: |
@@ -66,6 +69,7 @@ jobs:
         run: |
           sub=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r .result.subdomain)
+          [ -n "$sub" ] && [ "$sub" != null ] || { echo "::error::no workers.dev subdomain: open Workers & Pages once in the Cloudflare dashboard"; exit 1; }
           echo "api_url=https://traffic-ask.$sub.workers.dev" >> "$GITHUB_OUTPUT"
   pages:
     needs: worker

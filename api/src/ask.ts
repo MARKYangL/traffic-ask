@@ -19,15 +19,18 @@ export const MAX_CALLS_PER_QUESTION = 8;
 export const DEADLINE_MS = 25_000;
 
 export type AskResult = { answer: string; calls: ToolResult[]; chart: Chart | null };
-export class InputError extends Error {}
+/** code: what the page shows, translated (empty, too_long, json, too_large). */
+export class InputError extends Error {
+  constructor(readonly code: "empty" | "too_long" | "json" | "too_large", message: string) { super(message); }
+}
 export class LimitError extends Error {
   constructor(readonly kind: "busy" | "quota" | "rate") { super(kind); }
 }
 
 export async function ask(input: { question: string; lang: "en" | "zh" }, deps: { model: Model; store: Store; now: Date; cap: number; id: string; deadlineMs?: number }): Promise<AskResult> {
   const question = typeof input.question === "string" ? input.question.trim() : "";
-  if (!question) throw new InputError("empty question");
-  if (question.length > MAX_QUESTION) throw new InputError(`questions are at most ${MAX_QUESTION} characters`);
+  if (!question) throw new InputError("empty", "empty question");
+  if (question.length > MAX_QUESTION) throw new InputError("too_long", `questions are at most ${MAX_QUESTION} characters`);
   const lang = input.lang === "zh" ? "zh" : "en";
   const { model, store, now, cap, id } = deps;
   const end = Date.now() + (deps.deadlineMs ?? DEADLINE_MS);

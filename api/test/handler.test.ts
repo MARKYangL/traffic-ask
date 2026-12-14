@@ -100,3 +100,17 @@ describe("handler: protecting 5 read units", () => {
     expect(spy).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("handler: input errors carry a code the page translates", () => {
+  test("empty, too long, not JSON, too large", async () => {
+    const code = async (body: unknown, raw = false) => {
+      const e = { ...ev("POST", "/ask"), body: raw ? (body as string) : JSON.stringify(body) };
+      const r = await h(new FakeModel([]))(e);
+      return [r.statusCode, JSON.parse(r.body).code];
+    };
+    expect(await code({ question: "  " })).toEqual([400, "empty"]);
+    expect(await code({ question: "x".repeat(301) })).toEqual([400, "too_long"]);
+    expect(await code("{not json", true)).toEqual([400, "json"]);
+    expect(await code(JSON.stringify({ question: "q", pad: "x".repeat(5000) }), true)).toEqual([413, "too_large"]);
+  });
+});

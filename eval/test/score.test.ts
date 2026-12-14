@@ -45,3 +45,12 @@ describe("score: date ranges", () => {
     expect(score(item({ ranges: [{ from: "2026-11-10", to: "2026-11-10" }] }), { answer: "x", calls: [{ ok: true, tool: "daily_summary", args: { cam: "c", from: "2026-11-10", to: "2026-11-10" }, data: {} }] }).pass).toBe(true);
   });
 });
+
+describe("score: optional tools", () => {
+  test("toolsIfAny: no query is fine; a query must be one of these", () => {
+    const it = item({ toolsIfAny: ["speed_by_hour", "speed_by_weekday"] });
+    expect(score(it, { answer: "I can't forecast; I only have past measurements.", calls: [] }).pass).toBe(true);
+    expect(score(it, { answer: "x", calls: [call("speed_by_hour")] }).pass).toBe(true);
+    expect(score(it, { answer: "x", calls: [call("daily_summary")] }).pass).toBe(false);
+  });
+});

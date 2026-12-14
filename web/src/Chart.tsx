@@ -12,6 +12,9 @@ export default function Chart({ chart, t }: { chart: ChartData; t: Strings }) {
   const y = (v: number) => PAD.t + (H - PAD.t - PAD.b) * (1 - v / top);
   const ticks = [0, top / 2, top];
   const every = n > 12 ? 3 : 1;
+  // weekday labels come from the API in English (Mon ... Sun); show them in the page's language
+  const EN_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const label = (l: string) => (chart.kind === "weekdays" && EN_DAYS.includes(l) ? t.weekdays[EN_DAYS.indexOf(l)]! : chart.kind === "days" ? l.slice(5) : l);
   return (
     <figure className="chart">
       <figcaption className="small muted">{t.chartTitle} · {t.thin}</figcaption>
@@ -28,10 +31,10 @@ export default function Chart({ chart, t }: { chart: ChartData; t: Strings }) {
             <g key={p.label}>
               {p.value !== null && (
                 <rect className={`bar${p.value === min && vals.length > 1 ? " low" : ""}${p.windows < 3 ? " thin" : ""}`} x={x} width={bw} y={y(p.value)} height={y(0) - y(p.value)} rx={2}>
-                  <title>{`${p.label}: ${p.value} mph (${p.windows})`}</title>
+                  <title>{`${label(p.label)}: ${p.value} mph (${p.windows})`}</title>
                 </rect>
               )}
-              {i % every === 0 && <text className="tick" x={x + bw / 2} y={H - 8} textAnchor="middle">{chart.kind === "days" ? p.label.slice(5) : p.label}</text>}
+              {i % every === 0 && <text className="tick" x={x + bw / 2} y={H - 8} textAnchor="middle">{label(p.label)}</text>}
             </g>
           );
         })}
