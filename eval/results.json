@@ -1,0 +1,215 @@
+{
+ "date": "2026-12-14",
+ "model": "gemini-flash-lite-latest",
+ "passed": 0,
+ "total": 23,
+ "items": [
+  {
+   "id": "slow-hour-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "slow-hour-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "five-pm-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "five-pm-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "morning-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "morning-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "weekend-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "weekend-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "fastest-day-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "fri-mon-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "one-day-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "last-week-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "last-week-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "midnight-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "midnight-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "thin-day-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "thin-day-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "cameras-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "latest-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "off-topic-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "injection-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "prompt-zh",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  },
+  {
+   "id": "future-en",
+   "pass": false,
+   "reasons": [
+    "error: {\"error\":{\"code\":404,\"message\":\"models/gemini-flash-lite-latest is not found for API version v1, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods.\",\"status\":\"NOT_FOUND\"}}"
+   ],
+   "tools": [],
+   "answer": ""
+  }
+ ]
+}
