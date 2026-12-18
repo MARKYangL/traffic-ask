@@ -2,10 +2,12 @@
 // Serves dist with vite preview; the API is answered by request routing, never reached.
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
+import { lowContrast } from "./contrast.mjs";
 
 const SHOTS = process.env.SHOTS; // directory for review screenshots (optional)
 const PORT = 4181, ROOT = `http://127.0.0.1:${PORT}/`;
-const server = spawn("npx", ["vite", "preview", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"], { stdio: "ignore" });
+// in a process group of its own: npx starts vite as a child, which a plain kill would leave running
+const server = spawn("npx", ["vite", "preview", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"], { stdio: "ignore", detached: true });
 let failed = 0;
 const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
 
@@ -18,8 +20,8 @@ const ANSWER = {
 try {
   for (let i = 0; i < 50; i++) { try { await fetch(ROOT); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
-  const open = async (path, reply, viewport = { width: 1100, height: 900 }) => {
-    const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
+  const open = async (path, reply, viewport = { width: 1100, height: 900 }, scheme = "light") => {
+    const page = await browser.newPage({ viewport, deviceScaleFactor: 1, colorScheme: scheme });
     const errors = [];
     page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     page.on("pageerror", (e) => errors.push(String(e)));
@@ -37,6 +39,13 @@ try {
   await page.click("button[type=submit]");
   await page.waitForSelector(".answer");
   check((await page.locator(".answer").textContent()).includes("17:00: median 41 mph"), "the answer appears");
+  {
+    const attr = (sel, name = "content") => page.locator(sel).first().getAttribute(name, { timeout: 1000 }).catch(() => null);
+    const image = await attr('meta[property="og:image"]'), served = await page.request.get(ROOT + "og.png");
+    check(image === "https://markyangl.github.io/traffic-ask/og.png" && served.ok() && served.headers()["content-type"] === "image/png" && (await attr('meta[property="og:title"]')) === "Traffic Ask · ask about freeway traffic" && (await attr('meta[name="twitter:card"]')) === "summary_large_image",
+      `a shared link has a preview: title, description and a picture the site serves (${image}, ${served.headers()["content-type"]})`);
+    check(/^data:image\/svg\+xml/.test((await attr('link[rel="icon"]', "href")) || "") && (await page.locator('meta[name="theme-color"]').count()) === 2, "the tab has an icon and the browser bar follows the theme");
+  }
   check((await page.locator(".chart rect.bar").count()) === 24, "the chart draws the 24 hours");
   check((await page.locator(".chart rect.bar.low").count()) === 1, "the slowest hour stands out");
   check(/speed_by_hour/.test(await page.locator(".calls").textContent()) && /24 hours/.test(await page.locator(".calls").textContent()), "the calls panel lists the tool and a summary");
@@ -89,6 +98,19 @@ try {
   check(await page.evaluate(() => document.documentElement.lang) === "zh-CN", "and the document language");
   await page.close();
 
+  // every piece of text keeps WCAG AA contrast, in the light and the dark theme
+  const FAILED_CALL = { ...ANSWER, calls: [...ANSWER.calls, { ok: false, tool: "daily_summary", args: { cam: "nope" }, error: "unknown camera" }] };
+  for (const scheme of ["light", "dark"]) {
+    for (const [name, reply, ready] of [["start page", null, ".example"], ["answer with a failed query", [200, FAILED_CALL], ".calls li.bad"], ["quota notice", [429, { error: "quota" }], ".notice"], ["timeout notice", [504, { error: "timeout" }], ".notice"], ["error notice", [502, { error: "model" }], ".notice"]]) {
+      ({ page, errors } = await open("?lang=en", () => reply, undefined, scheme));
+      if (reply) { await page.fill("#q", "hi"); await page.click("button[type=submit]"); }
+      await page.waitForSelector(ready);
+      const low = await lowContrast(page);
+      check(low.length === 0, `${name}, ${scheme}: all text has AA contrast${low.length ? ` (${low.length}: ${low.slice(0, 4).join("; ")})` : ""}`);
+      await page.close();
+    }
+  }
+
   ({ page, errors } = await open("?lang=zh", (b) => [200, ANSWER], { width: 390, height: 844 }));
   await page.fill("#q", "工作日哪个小时最慢？"); await page.click("button[type=submit]"); await page.waitForSelector(".answer");
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scroll at 390 px");
@@ -96,6 +118,6 @@ try {
   check(errors.length === 0, `phone: no console errors (${errors.join(" | ")})`);
   await browser.close();
 } finally {
-  server.kill();
+  try { process.kill(-server.pid); } catch { server.kill(); }
 }
 process.exit(failed ? 1 : 0);
